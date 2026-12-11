@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+:root {
+  --nav-bg: #203647;
+  --btn-primary: #315D78;
+  --page-bg: #F5F6F8;
+  --card-bg: #FFFFFF;
+  --text-primary: #1F2937;
+  --text-secondary: #64748B;
+  --border-subtle: #DCE1E7;
+  --priority-low: #36754B;
+  --priority-moderate: #B7812D;
+  --priority-high: #B83A3A;
+}
+
+body {
+  font-family: "Inter", Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: var(--page-bg);
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.eng-card {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.btn-primary {
+  background-color: var(--btn-primary);
+  color: #ffffff;
+  border-radius: 4px;
+  font-weight: 500;
+  transition: background-color 0.15s ease;
+}
+.btn-primary:hover:not(:disabled) {
+  background-color: #274c63;
+}
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background-color: #ffffff;
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  font-weight: 500;
+}
+.btn-secondary:hover:not(:disabled) {
+  background-color: #f1f5f9;
+}
+
+.eng-input {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.875rem;
+  background: #ffffff;
+  color: var(--text-primary);
+}
+.eng-input:focus {
+  outline: 2px solid #315D78;
+  outline-offset: -1px;
+}
