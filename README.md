@@ -1,5 +1,7 @@
 # CrackSHM — Structural Inspection System
 
+[How to run CrackSHM on CPU or NVIDIA GPU and troubleshoot common issues](HOWTORUN.md)
+
 **Full Project Title**: AI-Driven Crack Identification for Intelligent Structural Health Monitoring
 
 CrackSHM is a local-first, full-stack structural engineering web application for concrete crack segmentation, perspective rectification, physical unit calibration, skeleton network analysis, historical progression comparison, and A4 PDF engineering report generation.
