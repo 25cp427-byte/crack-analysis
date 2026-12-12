@@ -98,7 +98,7 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* KPI Summary Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
         <div className="eng-card p-3.5">
           <div className="text-xs text-[#64748B] flex items-center justify-between">
             <span>Total Inspections</span>
@@ -292,7 +292,7 @@ export const DashboardPage: React.FC = () => {
               </Link>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="min-w-[760px] w-full text-left text-xs">
                 <thead className="bg-[#F5F6F8] text-[#64748B] border-b border-[#DCE1E7]">
                   <tr>
                     <th className="py-2.5 px-3">Inspection ID</th>

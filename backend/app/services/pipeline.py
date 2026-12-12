@@ -190,6 +190,15 @@ def execute_analysis_job(
         refined_mask_path = settings.storage_root / "masks" / f"{prefix}_refined.png"
         skel_mask_path = settings.storage_root / "skeletons" / f"{prefix}_skeleton.png"
 
+        if seg_res.review_mask is not None:
+            candidates = (seg_res.review_mask > 0) & (valid_roi_mask > 0) & (refined_mask == 0)
+            review_image = source_bgr.copy()
+            review_image[refined_mask > 0] = (30, 30, 220)
+            review_image[candidates] = (0, 185, 255)
+            if not cv2.imwrite(str(raw_mask_path.with_suffix(".review.png")), review_image):
+                raise RuntimeError("Failed to save hairline review image.")
+            seg_res.metadata["review_pixels"] = int(candidates.sum())
+
         cv2.imwrite(str(raw_mask_path), seg_res.binary_mask)
         cv2.imwrite(str(refined_mask_path), refined_mask)
         cv2.imwrite(str(skel_mask_path), metrics["skeleton_mask"])

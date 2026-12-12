@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { bestSnapshot } from "../components/ValidationSummary";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
   FileText,
@@ -23,51 +24,69 @@ export const ResultsPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [versionId, setVersionId] = useState<number | undefined>(undefined);
 
+  const [activeModels, setActiveModels] = useState<string[]>([]);
+  const [snapshot, setSnapshot] = useState<any>(null);
   useEffect(() => {
-    if (id) {
-      setTargetId(id);
-      setVersionId(undefined);
-    } else {
+    api.modelsStatus().then(res => { setActiveModels(Object.keys(res.models)); setSnapshot(bestSnapshot(res.models)); }).catch(() => setSnapshot(null));
+  }, []);
+  const [refresh, setRefresh] = useState(0);
+  const generation = useRef(0);
+  const requestId = useRef(0);
+  useEffect(() => {
+    const token = ++generation.current;
+    setReanalysing(false);
+    setData(null);
+    setLoading(true);
+    setTargetId(id || null);
+    setVersionId(undefined);
+    setErrorMsg(null);
+    if (!id) {
       api
-        .listInspections({ page: 1, page_size: 1 })
+        .listInspections({ page: 1, page_size: 1, analyzed_only: 1 })
         .then((res) => {
+          if (token !== generation.current) return;
           if (res.items.length > 0) setTargetId(res.items[0].id);
           else setLoading(false);
         })
         .catch((e) => {
+          if (token !== generation.current) return;
           setErrorMsg(e.message);
           setLoading(false);
         });
     }
+    return () => { generation.current++; requestId.current++; };
   }, [id]);
 
   const loadResults = useCallback(async () => {
     if (!targetId) return;
+    const seq = ++requestId.current;
     setLoading(true);
     setErrorMsg(null);
     try {
       const res = await api.getResults(targetId, versionId);
+      if (seq !== requestId.current) return;
       setData(res);
       setSelectedCrack(null);
     } catch (err: any) {
+      if (seq !== requestId.current) return;
+      setData(null);
       setErrorMsg(err.message);
     } finally {
-      setLoading(false);
+      if (seq === requestId.current) setLoading(false);
     }
   }, [targetId, versionId]);
 
   useEffect(() => {
     loadResults();
-  }, [loadResults]);
+  }, [loadResults, refresh]);
 
   const handleSaveMask = async (maskB64: string, roiPoly: number[][] | null) => {
     if (!targetId) return;
     setSaving(true);
     setErrorMsg(null);
     try {
-      const res = await api.updateMask(targetId, maskB64, roiPoly);
+      const res = await api.updateMask(targetId, maskB64, roiPoly, data?.version?.id);
       setVersionId(res.version_id);
-      await loadResults();
     } catch (err: any) {
       setErrorMsg(err.message);
     } finally {
@@ -75,31 +94,37 @@ export const ResultsPage: React.FC = () => {
     }
   };
 
-  const handleReanalyse = async () => {
-    if (!targetId) return;
+  const handleReanalyse = async (mode?: string, useSnapshot = false) => {
+    const current = data?.version;
+    if (!targetId || !current) return;
+    const token = generation.current;
     setReanalysing(true);
     setErrorMsg(null);
     try {
-      await api.startAnalysis(targetId, {});
-      const poll = async () => {
+      const params = current.preprocessing_params ?? {};
+      await api.startAnalysis(targetId, {
+        model_name: useSnapshot ? snapshot.model_id : current.model_name,
+        analysis_mode: mode ?? current.analysis_mode,
+        patch_size: params.patch_size,
+        patch_overlap: params.patch_overlap,
+        seg_threshold: useSnapshot ? snapshot.seg_threshold : params.seg_threshold,
+      });
+      while (token === generation.current) {
+        await new Promise(resolve => setTimeout(resolve, 900));
+        if (token !== generation.current) return;
         const st = await api.getAnalysisStatus(targetId);
+        if (token !== generation.current) return;
         if (st.status === "completed") {
-          setReanalysing(false);
           setVersionId(undefined);
-          await loadResults();
+          setRefresh(x => x + 1);
           return;
         }
-        if (st.status === "failed") {
-          setReanalysing(false);
-          setErrorMsg(st.error_message || "Re-analysis failed.");
-          return;
-        }
-        setTimeout(poll, 900);
-      };
-      setTimeout(poll, 700);
+        if (st.status === "failed") throw new Error(st.error_message || "Re-analysis failed.");
+      }
     } catch (err: any) {
-      setReanalysing(false);
-      setErrorMsg(err.message);
+      if (token === generation.current) setErrorMsg(err.message);
+    } finally {
+      if (token === generation.current) setReanalysing(false);
     }
   };
 
@@ -111,6 +136,7 @@ export const ResultsPage: React.FC = () => {
     return (
       <div className="eng-card p-8 text-center space-y-3">
         <h2 className="text-base font-semibold">No Analysis Results Selected</h2>
+        {errorMsg && <p role="alert">{errorMsg}</p>}
         <p className="text-sm text-[#64748B]">Create a new inspection or pick a completed record from History.</p>
         <div className="flex justify-center gap-2">
           <Link to="/inspections/new" className="btn-primary px-4 py-2 text-xs">
@@ -125,6 +151,7 @@ export const ResultsPage: React.FC = () => {
   }
 
   const { inspection, version, versions, cracks, visualizations } = data;
+  const historical = versions.some(v => v.id === version?.id && !v.is_current);
   const cacheBust = version ? `&v=${version.id}` : "";
 
   return (
@@ -151,6 +178,7 @@ export const ResultsPage: React.FC = () => {
           {versions.length > 1 && (
             <select
               className="eng-input w-auto text-xs py-1"
+              aria-label="Analysis version" disabled={saving || reanalysing}
               value={version?.id || ""}
               onChange={(e) => setVersionId(Number(e.target.value))}
             >
@@ -163,22 +191,42 @@ export const ResultsPage: React.FC = () => {
             </select>
           )}
 
+          {version && <>
+          {snapshot && !historical && version.model_name !== snapshot.model_id && (
+            <button type="button" className="btn-secondary px-3 py-1.5 text-xs"
+              title="Create a new Standard analysis version with the best saved synthetic validation score"
+              disabled={reanalysing || saving}
+              onClick={() => handleReanalyse("standard", true)}>
+              Run CrackSHM Epoch {snapshot.validation.epoch}
+            </button>
+          )}
+          {activeModels.includes(version.model_name) && <>
+          {version.model_name.includes("segformer") && !historical && (
+            <button type="button" className="btn-secondary px-3 py-1.5 text-xs"
+              disabled={reanalysing || saving}
+              title="Create a new analysis version with an additional review layer"
+              onClick={() => handleReanalyse("hairline")}>
+              Run Hairline Review
+            </button>
+          )}
           <button
             type="button"
-            disabled={reanalysing}
-            onClick={handleReanalyse}
+            disabled={reanalysing || saving}
+            onClick={() => handleReanalyse()}
             className="btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${reanalysing ? "animate-spin" : ""}`} />
             <span>{reanalysing ? "Re-analysing..." : "Re-run AI"}</span>
           </button>
+          </>}
 
           <a
-            href={`/api/inspections/${inspection.id}/report/pdf`}
+            href={`/api/inspections/${inspection.id}/report/pdf?version_id=${version.id}`}
             className="btn-primary px-3 py-1.5 text-xs flex items-center gap-1.5"
           >
             <FileText className="w-3.5 h-3.5" /> PDF Report
           </a>
+          </>}
         </div>
       </div>
 
@@ -195,7 +243,7 @@ export const ResultsPage: React.FC = () => {
       ) : (
         <>
           {/* Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 min-[1450px]:grid-cols-8 gap-2.5">
             <div className="eng-card p-3">
               <div className="text-[11px] text-[#64748B]">Crack Count</div>
               <div className="text-lg font-semibold mt-0.5">{version.crack_count}</div>
@@ -231,7 +279,7 @@ export const ResultsPage: React.FC = () => {
             <div className="eng-card p-3">
               <div className="text-[11px] text-[#64748B]">Calibration</div>
               <div className="text-xs font-semibold mt-1 capitalize">
-                {version.is_calibrated ? `${version.calibration_mode}` : "Uncalibrated"}
+                {version.is_calibrated ? (version.calibration_mode === "automatic_qr" ? "Automatic marker" : version.calibration_mode?.replace(/_/g, " ")) : "Uncalibrated"}
               </div>
               {version.scale_mm_per_px && (
                 <div className="text-[10px] text-[#64748B]">{version.scale_mm_per_px.toFixed(4)} mm/px</div>
@@ -257,13 +305,18 @@ export const ResultsPage: React.FC = () => {
           )}
 
           {/* Interactive Canvas Workspace */}
+          {saving && <p role="status">Saving mask and recalculating measurements…</p>}
+          {historical && <p role="status">Historical version · Select the current version to edit its mask.</p>}
           <MaskEditorCanvas
+            key={version.id}
+            readOnly={historical || reanalysing}
             sourceUrl={`${visualizations.source}${cacheBust}`}
             maskUrl={`${visualizations.mask}${cacheBust}`}
             skeletonUrl={`${visualizations.skeleton_mask}${cacheBust}`}
             widthHeatmapUrl={`${visualizations.width_heatmap}${cacheBust}`}
             branchVisUrl={`${visualizations.branch_vis}${cacheBust}`}
             bboxVisUrl={`${visualizations.bbox_vis}${cacheBust}`}
+            hairlineUrl={visualizations.hairline ? visualizations.hairline + cacheBust : undefined}
             overlayUrl={`${visualizations.overlay}${cacheBust}`}
             imageWidth={version.width_px || inspection.image?.width_px || 1000}
             imageHeight={version.height_px || inspection.image?.height_px || 1000}
@@ -284,13 +337,13 @@ export const ResultsPage: React.FC = () => {
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5 text-xs">
-                <a href={`/api/inspections/${inspection.id}/export/csv`} className="btn-secondary px-2.5 py-1 flex items-center gap-1">
+                <a href={`/api/inspections/${inspection.id}/export/csv?version_id=${version.id}`} className="btn-secondary px-2.5 py-1 flex items-center gap-1">
                   <Download className="w-3 h-3" /> CSV
                 </a>
-                <a href={`/api/inspections/${inspection.id}/export/json`} className="btn-secondary px-2.5 py-1 flex items-center gap-1">
+                <a href={`/api/inspections/${inspection.id}/export/json?version_id=${version.id}`} className="btn-secondary px-2.5 py-1 flex items-center gap-1">
                   <Download className="w-3 h-3" /> JSON
                 </a>
-                <a href={`/api/inspections/${inspection.id}/export/dxf`} className="btn-secondary px-2.5 py-1 flex items-center gap-1">
+                <a href={`/api/inspections/${inspection.id}/export/dxf?version_id=${version.id}`} className="btn-secondary px-2.5 py-1 flex items-center gap-1">
                   <Download className="w-3 h-3" /> DXF Skeleton
                 </a>
                 <a href={`${visualizations.overlay}${cacheBust}`} download className="btn-secondary px-2.5 py-1">
@@ -306,7 +359,7 @@ export const ResultsPage: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="min-w-[800px] w-full text-left text-xs">
                 <thead className="bg-[#F5F6F8] text-[#64748B] border-b border-[#DCE1E7]">
                   <tr>
                     <th className="py-2 px-3">Crack ID</th>

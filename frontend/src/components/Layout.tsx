@@ -42,9 +42,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     ) || { label: "Structural Inspection" };
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-[#F5F6F8] text-[#1F2937]">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F5F6F8] text-[#1F2937]">
       {/* Mobile Header */}
-      <header className="md:hidden flex items-center justify-between px-4 h-14 bg-[#203647] text-white border-b border-[#162734] sticky top-0 z-40">
+      <header className="lg:hidden flex items-center justify-between px-4 h-14 bg-[#203647] text-white border-b border-[#162734] sticky top-0 z-40">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
@@ -69,7 +69,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
+        <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
           <aside className="relative w-64 max-w-[80vw] bg-[#203647] text-white flex flex-col h-full z-10">
             <div className="flex items-center justify-between px-4 h-14 border-b border-white/10">
@@ -112,7 +112,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden md:flex flex-col bg-[#203647] text-white shrink-0 transition-all duration-150 sticky top-0 h-screen ${
+        className={`hidden lg:flex flex-col bg-[#203647] text-white shrink-0 transition-all duration-150 sticky top-0 h-screen ${
           collapsed ? "w-16" : "w-60"
         }`}
       >
@@ -170,7 +170,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="hidden md:flex items-center justify-between h-14 px-6 bg-white border-b border-[#DCE1E7] sticky top-0 z-30">
+        <header className="hidden lg:flex items-center justify-between gap-3 min-h-14 px-6 bg-white border-b border-[#DCE1E7] sticky top-0 z-30">
           <div>
             <h1 className="text-base font-semibold text-[#1F2937]">{currentItem.label}</h1>
           </div>

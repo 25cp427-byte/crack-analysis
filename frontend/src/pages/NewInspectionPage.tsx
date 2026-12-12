@@ -1,3 +1,4 @@
+import { ValidationSummary } from "../components/ValidationSummary";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -78,7 +79,7 @@ export const NewInspectionPage: React.FC = () => {
   // Step 4: AI Analysis
   const [modelsStatus, setModelsStatus] = useState<any>(null);
   const [selectedModel, setSelectedModel] = useState("segformer_b0");
-  const [analysisMode, setAnalysisMode] = useState<"standard" | "high_detail">("standard");
+  const [analysisMode, setAnalysisMode] = useState<"standard" | "high_detail" | "hairline">("standard");
   const [deviceMode, setDeviceMode] = useState<"auto" | "cuda" | "cpu">("auto");
   const [patchSize, setPatchSize] = useState(512);
   const [patchOverlap, setPatchOverlap] = useState(0.25);
@@ -236,6 +237,7 @@ export const NewInspectionPage: React.FC = () => {
           }
           setTimeout(poll, 900);
         } catch (err: any) {
+          setJobState(null);
           setErrorMsg(err.message);
         }
       };
@@ -258,7 +260,7 @@ export const NewInspectionPage: React.FC = () => {
     <div className="space-y-4 max-w-5xl mx-auto">
       {/* Step Progress Indicator */}
       <div className="eng-card p-3">
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        <div className="grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-5 gap-2">
           {steps.map((lbl, idx) => {
             const num = idx + 1;
             const active = step === num;
@@ -275,7 +277,7 @@ export const NewInspectionPage: React.FC = () => {
                 }`}
               >
                 {done && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
-                <span className="truncate">{lbl}</span>
+                <span className="leading-snug">{lbl}</span>
               </div>
             );
           })}
@@ -683,7 +685,7 @@ export const NewInspectionPage: React.FC = () => {
             </div>
           )}
 
-          <div className="flex justify-between pt-2">
+          <div className="flex flex-wrap gap-2 justify-between pt-2">
             <button type="button" onClick={() => setStep(2)} className="btn-secondary px-4 py-2 text-xs">
               ← Back
             </button>
@@ -705,16 +707,16 @@ export const NewInspectionPage: React.FC = () => {
               <select
                 className="eng-input"
                 value={selectedModel}
-                onChange={(e) => setSelectedModel(e.target.value)}
+                onChange={(e) => {
+                  setSelectedModel(e.target.value);
+                  if (e.target.value === "yolov8_seg" && analysisMode === "hairline") setAnalysisMode("standard");
+                }}
               >
-                <option value="segformer_b0">
-                  SegFormer-B0 (CrackQR Apache-2.0){" "}
-                  {modelsStatus?.models?.segformer_b0?.available ? "— Ready" : "— Missing"}
-                </option>
-                <option value="yolov8_seg" disabled={!modelsStatus?.models?.yolov8_seg?.available}>
-                  YOLOv8-Seg (Ultralytics + SAHI){" "}
-                  {modelsStatus?.models?.yolov8_seg?.available ? "— Ready" : "— Weights Not Installed"}
-                </option>
+                {Object.values(modelsStatus?.models ?? {}).map((m: any) => (
+                  <option key={m.model_id} value={m.model_id} disabled={!m.available}>
+                    {m.display_name}{m.available ? "" : " (Unavailable)"}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -726,7 +728,8 @@ export const NewInspectionPage: React.FC = () => {
                 onChange={(e) => setAnalysisMode(e.target.value as any)}
               >
                 <option value="standard">Standard Analysis</option>
-                <option value="high_detail">High-Detail Tiled Analysis (Overlapping Patches)</option>
+                <option value="high_detail">High Detail {selectedModel === "yolov8_seg" ? "(tiled)" : "(multi-scale)"}</option>
+                {selectedModel !== "yolov8_seg" && <option value="hairline">Hairline Review</option>}
               </select>
             </div>
 
@@ -748,6 +751,10 @@ export const NewInspectionPage: React.FC = () => {
             </div>
           </div>
 
+          <ValidationSummary model={modelsStatus?.models?.[selectedModel]} />
+          {analysisMode === "hairline" && (
+            <p className="text-xs">An extra contrast-enhanced pass flags possible fine cracks in amber. Only the standard mask contributes to measurements.</p>
+          )}
           {analysisMode === "high_detail" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 rounded bg-[#F5F6F8] border border-[#DCE1E7]">
               <div>
@@ -792,7 +799,7 @@ export const NewInspectionPage: React.FC = () => {
             </div>
           )}
 
-          <div className="flex justify-between pt-2">
+          <div className="flex flex-wrap gap-2 justify-between pt-2">
             <button type="button" onClick={() => setStep(3)} className="btn-secondary px-4 py-2 text-xs">
               ← Back to Calibration
             </button>

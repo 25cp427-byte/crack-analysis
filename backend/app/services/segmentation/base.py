@@ -22,6 +22,7 @@ class SegmentationResult:
     mean_confidence: Optional[float] = None
     warnings: List[str] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
+    review_mask: Optional[np.ndarray] = None
 
 
 class BaseCrackSegmentor(ABC):

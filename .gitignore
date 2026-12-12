@@ -53,3 +53,6 @@ frontend/.vite/
 Thumbs.db
 .DS_Store
 *.log
+
+models/segformer/crackshm_v1/
+!models/segformer/crackshm_segformer_b0_v1_epoch015.pth

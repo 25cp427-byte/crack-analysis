@@ -57,6 +57,7 @@ class AnalyseRequest(BaseModel):
 
 
 class MaskUpdateRequest(BaseModel):
+    base_version_id: Optional[int] = Field(None, gt=0)
     mask_png_base64: str
     roi_polygon: Optional[List[List[float]]] = None
 

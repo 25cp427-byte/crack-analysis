@@ -27,3 +27,7 @@ Use publicly and appropriately licensed concrete crack segmentation datasets (e.
 ```
 
 Hardware recommendations: NVIDIA RTX GPU (4 GB+ VRAM, e.g., RTX 3050 Laptop GPU) for training; inference supports both CUDA and CPU fallback.
+
+## Bundled prototype and optional area model
+
+The [epoch 15 model](../models/segformer/README.md) ships in Git and is available after backend startup. The optional OpenSistemas YOLOv8m checkpoint is separate. See [source, license and checksums](../models/yolov8/OpenSistemas-source.txt). Only use trusted model files.

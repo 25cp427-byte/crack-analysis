@@ -10,7 +10,9 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
     let msg = `HTTP ${res.status}`;
     try {
       const data = await res.json();
-      msg = data.detail || data.message || msg;
+      msg = Array.isArray(data.detail)
+        ? data.detail.map((issue: any) => [issue.loc?.slice(1).join("."), issue.msg].filter(Boolean).join(" — ")).join("; ")
+        : data.detail || data.message || msg;
     } catch {
       // ignore non-json error
     }
@@ -47,6 +49,15 @@ export const api = {
     return request<{ total: number; page: number; page_size: number; items: InspectionSummary[] }>(
       `/api/inspections?${qs.toString()}`
     );
+  },
+
+  completedInspections: async () => {
+    const items: InspectionSummary[] = [];
+    for (let page = 1; ; page++) {
+      const result = await api.listInspections({ analyzed_only: 1, page, page_size: 100 });
+      items.push(...result.items);
+      if (items.length >= result.total || !result.items.length) return items;
+    }
   },
 
   getInspection: (id: string) => request<InspectionSummary>(`/api/inspections/${id}`),
@@ -120,13 +131,13 @@ export const api = {
       `/api/inspections/${inspectionId}/results${versionId ? `?version_id=${versionId}` : ""}`
     ),
 
-  updateMask: (inspectionId: string, mask_png_base64: string, roi_polygon?: number[][] | null) =>
+  updateMask: (inspectionId: string, mask_png_base64: string, roi_polygon?: number[][] | null, base_version_id?: number) =>
     request<{ status: string; version_id: number; version_number: number }>(
       `/api/inspections/${inspectionId}/mask`,
       {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mask_png_base64, roi_polygon }),
+        body: JSON.stringify({ mask_png_base64, roi_polygon, base_version_id }),
       }
     ),
 

@@ -1,0 +1,6 @@
+OpenSistemas YOLOv8m crack segmentation, AGPL-3.0
+https://huggingface.co/OpenSistemas/YOLOv8-crack-seg/blob/main/yolov8m/weights/best.pt
+Upstream SHA256 fdc7471f61e07cb7028124c1e63231291e2500021478034688f06131472169e5
+Rebuilt 2026-12-12 from weights-only tensor extraction into Ultralytics 8.4.234 YOLOv8m-seg. Class 0 crack.
+Local SHA256 DE5ED4A39ECD4DBD67F1677831E68E84C988555268E7FFCF2F5B6B4BC49D636A
+https://www.gnu.org/licenses/agpl-3.0.html

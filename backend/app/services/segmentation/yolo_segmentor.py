@@ -12,7 +12,7 @@ from app.services.segmentation.segformer_segmentor import ModelWeightsMissingErr
 
 class YOLOv8CrackSegmentor(BaseCrackSegmentor):
     model_id = "yolov8_seg"
-    display_name = "YOLOv8-Seg (Ultralytics + SAHI)"
+    display_name = "Crack area - YOLOv8-Seg (Ultralytics + SAHI)"
     version = "Ultralytics-YOLOv8-Seg"
 
     def __init__(self, weights_path: Optional[Path] = None):

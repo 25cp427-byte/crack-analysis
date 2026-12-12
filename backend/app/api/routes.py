@@ -570,9 +570,13 @@ def start_analysis(
         )
 
     analysis_mode = payload.analysis_mode or cfg.get("analysis_mode", "standard")
+    if analysis_mode not in ("standard", "high_detail", "hairline"):
+        raise HTTPException(status_code=422, detail="Unknown analysis mode.")
+    if analysis_mode == "hairline" and model_name == "yolov8_seg":
+        raise HTTPException(status_code=422, detail="Hairline review requires SegFormer.")
     device_mode = payload.device_mode or cfg.get("device_mode", "auto")
     conf_thresh = float(payload.conf_threshold if payload.conf_threshold is not None else cfg.get("confidence_threshold", 0.25))
-    seg_thresh = float(payload.seg_threshold if payload.seg_threshold is not None else cfg.get("segmentation_threshold", 0.50))
+    seg_thresh = float(payload.seg_threshold if payload.seg_threshold is not None else getattr(segmentor, "default_threshold", cfg.get("segmentation_threshold", 0.50)))
     patch_size = int(payload.patch_size if payload.patch_size is not None else cfg.get("patch_size", 512))
     patch_overlap = float(payload.patch_overlap if payload.patch_overlap is not None else cfg.get("patch_overlap", 0.25))
 
@@ -640,6 +644,16 @@ def get_analysis_status(inspection_id: str, db: Session = Depends(get_db)):
     }
 
 
+def _analysis_version(db: Session, inspection_id: str, version_id: Optional[int]):
+    query = db.query(AnalysisVersion).filter(AnalysisVersion.inspection_id == inspection_id)
+    if version_id is None:
+        return query.filter(AnalysisVersion.is_current.is_(True)).first()
+    selected = query.filter(AnalysisVersion.id == version_id).first()
+    if selected is None:
+        raise HTTPException(status_code=404, detail="Analysis version not found for this inspection.")
+    return selected
+
+
 @router.get("/inspections/{inspection_id}/results")
 def get_inspection_results(
     inspection_id: str,
@@ -650,19 +664,7 @@ def get_inspection_results(
     if not insp:
         raise HTTPException(status_code=404, detail="Inspection not found.")
 
-    if version_id is not None:
-        ver = (
-            db.query(AnalysisVersion)
-            .filter(AnalysisVersion.inspection_id == inspection_id, AnalysisVersion.id == version_id)
-            .first()
-        )
-    else:
-        ver = (
-            db.query(AnalysisVersion)
-            .filter(AnalysisVersion.inspection_id == inspection_id, AnalysisVersion.is_current == True)
-            .first()
-        )
-
+    ver = _analysis_version(db, inspection_id, version_id)
     if not ver:
         return {
             "inspection": _serialize_inspection(insp, db),
@@ -781,6 +783,8 @@ def get_inspection_results(
         "visualizations": {
             "source": f"/api/inspections/{inspection_id}/image/source{vq}",
             "original": f"/api/inspections/{inspection_id}/image/original",
+            "hairline": f"/api/inspections/{inspection_id}/image/hairline{vq}"
+            if "review_pixels" in (ver.preprocessing_params_json or {}) else None,
             "overlay": f"/api/inspections/{inspection_id}/image/overlay{vq}",
             "mask": f"/api/inspections/{inspection_id}/image/mask{vq}",
             "raw_mask": f"/api/inspections/{inspection_id}/image/raw_mask{vq}",
@@ -799,6 +803,10 @@ def update_manual_mask(
     payload: MaskUpdateRequest,
     db: Session = Depends(get_db),
 ):
+    if payload.base_version_id is not None:
+        current = _analysis_version(db, inspection_id, None)
+        if current is None or current.id != payload.base_version_id:
+            raise HTTPException(status_code=409, detail="The current version changed. Reload results before editing.")
     b64 = payload.mask_png_base64
     if "," in b64:
         b64 = b64.split(",", 1)[1]
@@ -865,6 +873,7 @@ def recalculate_inspection(
 
 @router.get("/inspections")
 def list_inspections(
+    analyzed_only: bool = False,
     search: Optional[str] = Query(None),
     building: Optional[str] = Query(None),
     member_code: Optional[str] = Query(None),
@@ -876,6 +885,8 @@ def list_inspections(
     db: Session = Depends(get_db),
 ):
     q = db.query(Inspection)
+    if analyzed_only:
+        q = q.filter(Inspection.id.in_(db.query(AnalysisVersion.inspection_id).filter(AnalysisVersion.is_current.is_(True))))
     if search:
         like = f"%{search.strip()}%"
         q = q.filter(
@@ -1046,27 +1057,25 @@ def compare_inspections(payload: CompareRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/inspections/{inspection_id}/report/pdf")
-def download_pdf_report(inspection_id: str, db: Session = Depends(get_db)):
+def download_pdf_report(inspection_id: str, db: Session = Depends(get_db), version_id: Optional[int] = None):
     insp = db.query(Inspection).filter(Inspection.id == inspection_id).first()
     if not insp:
         raise HTTPException(status_code=404, detail="Inspection not found.")
-    ver = (
-        db.query(AnalysisVersion)
-        .filter(AnalysisVersion.inspection_id == inspection_id, AnalysisVersion.is_current == True)
-        .first()
-    )
+    ver = _analysis_version(db, inspection_id, version_id)
     if not ver:
         raise HTTPException(status_code=400, detail="Run AI analysis before generating a PDF report.")
 
     img = (
         db.query(UploadedImage)
         .filter(UploadedImage.inspection_id == inspection_id)
+        .filter(UploadedImage.created_at <= ver.created_at)
         .order_by(UploadedImage.id.desc())
         .first()
     )
     cal = (
         db.query(CalibrationRecord)
         .filter(CalibrationRecord.inspection_id == inspection_id)
+        .filter(CalibrationRecord.created_at <= ver.created_at)
         .order_by(CalibrationRecord.id.desc())
         .first()
     )
@@ -1132,15 +1141,11 @@ def download_pdf_report(inspection_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/inspections/{inspection_id}/export/csv")
-def export_csv(inspection_id: str, db: Session = Depends(get_db)):
+def export_csv(inspection_id: str, db: Session = Depends(get_db), version_id: Optional[int] = None):
     insp = db.query(Inspection).filter(Inspection.id == inspection_id).first()
     if not insp:
         raise HTTPException(status_code=404, detail="Inspection not found.")
-    ver = (
-        db.query(AnalysisVersion)
-        .filter(AnalysisVersion.inspection_id == inspection_id, AnalysisVersion.is_current == True)
-        .first()
-    )
+    ver = _analysis_version(db, inspection_id, version_id)
     if not ver:
         raise HTTPException(status_code=400, detail="No analysis results available.")
     cracks = (
@@ -1153,31 +1158,29 @@ def export_csv(inspection_id: str, db: Session = Depends(get_db)):
     return Response(
         content=csv_text,
         media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="CrackSHM_{inspection_id}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="CrackSHM_{inspection_id}_v{ver.version_number}.csv"'},
     )
 
 
 @router.get("/inspections/{inspection_id}/export/json")
-def export_json(inspection_id: str, db: Session = Depends(get_db)):
+def export_json(inspection_id: str, db: Session = Depends(get_db), version_id: Optional[int] = None):
     insp = db.query(Inspection).filter(Inspection.id == inspection_id).first()
     if not insp:
         raise HTTPException(status_code=404, detail="Inspection not found.")
-    ver = (
-        db.query(AnalysisVersion)
-        .filter(AnalysisVersion.inspection_id == inspection_id, AnalysisVersion.is_current == True)
-        .first()
-    )
+    ver = _analysis_version(db, inspection_id, version_id)
     if not ver:
         raise HTTPException(status_code=400, detail="No analysis results available.")
     img = (
         db.query(UploadedImage)
         .filter(UploadedImage.inspection_id == inspection_id)
+        .filter(UploadedImage.created_at <= ver.created_at)
         .order_by(UploadedImage.id.desc())
         .first()
     )
     cal = (
         db.query(CalibrationRecord)
         .filter(CalibrationRecord.inspection_id == inspection_id)
+        .filter(CalibrationRecord.created_at <= ver.created_at)
         .order_by(CalibrationRecord.id.desc())
         .first()
     )
@@ -1191,17 +1194,13 @@ def export_json(inspection_id: str, db: Session = Depends(get_db)):
     return Response(
         content=json_text,
         media_type="application/json",
-        headers={"Content-Disposition": f'attachment; filename="CrackSHM_{inspection_id}.json"'},
+        headers={"Content-Disposition": f'attachment; filename="CrackSHM_{inspection_id}_v{ver.version_number}.json"'},
     )
 
 
 @router.get("/inspections/{inspection_id}/export/dxf")
-def export_dxf(inspection_id: str, db: Session = Depends(get_db)):
-    ver = (
-        db.query(AnalysisVersion)
-        .filter(AnalysisVersion.inspection_id == inspection_id, AnalysisVersion.is_current == True)
-        .first()
-    )
+def export_dxf(inspection_id: str, db: Session = Depends(get_db), version_id: Optional[int] = None):
+    ver = _analysis_version(db, inspection_id, version_id)
     if not ver:
         raise HTTPException(status_code=400, detail="No analysis results available.")
     mask_rec = db.query(SegmentationMask).filter(SegmentationMask.version_id == ver.id).first()
@@ -1213,7 +1212,7 @@ def export_dxf(inspection_id: str, db: Session = Depends(get_db)):
     return FileResponse(
         path=str(dxf_path),
         media_type="application/dxf",
-        filename=f"CrackSHM_Skeleton_{inspection_id}.dxf",
+        filename=f"CrackSHM_Skeleton_{inspection_id}_v{ver.version_number}.dxf",
     )
 
 
@@ -1261,6 +1260,8 @@ def get_inspection_image(
         mask_rec = db.query(SegmentationMask).filter(SegmentationMask.version_id == ver.id).first()
         mapping = {
             "source": ver.source_image_path,
+            "hairline": str(Path(mask_rec.raw_ai_mask_path).with_suffix(".review.png"))
+            if mask_rec and "review_pixels" in (ver.preprocessing_params_json or {}) else None,
             "overlay": ver.overlay_path,
             "width_heatmap": ver.width_heatmap_path,
             "skeleton_vis": ver.skeleton_vis_path,

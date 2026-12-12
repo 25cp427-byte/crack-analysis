@@ -11,37 +11,26 @@ export const MethodologyPage: React.FC = () => {
         </p>
       </div>
 
-      {/* Pipeline SVG Diagram */}
-      <div className="eng-card p-5 space-y-3">
+      <section className="eng-card p-5 space-y-3">
         <h3 className="text-sm font-semibold">1. End-to-End Image Processing Pipeline</h3>
-        <div className="overflow-x-auto">
-          <svg viewBox="0 0 980 120" className="w-full min-w-[760px] h-28">
-            {[
-              "1. EXIF Orient",
-              "2. Quality Check",
-              "3. QR / Manual Calib",
-              "4. AI SegFormer / YOLO",
-              "5. Mask Refine",
-              "6. Skeleton + Graph",
-              "7. Width & Priority",
-              "8. A4 PDF Report",
-            ].map((step, i) => {
-              const x = 10 + i * 121;
-              return (
-                <g key={step}>
-                  <rect x={x} y={24} width={106} height={52} rx={5} fill="#203647" />
-                  <text x={x + 53} y={54} textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="600">
-                    {step}
-                  </text>
-                  {i < 7 && (
-                    <line x1={x + 106} y1={50} x2={x + 121} y2={50} stroke="#315D78" strokeWidth={2.5} />
-                  )}
-                </g>
-              );
-            })}
-          </svg>
-        </div>
-      </div>
+        <ol className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-4 gap-2">
+          {[
+            "Apply EXIF orientation",
+            "Check image quality",
+            "Calibrate by QR or manually",
+            "Run SegFormer / YOLO",
+            "Refine the mask",
+            "Build skeleton and graph",
+            "Assess width and priority",
+            "Generate A4 PDF report",
+          ].map((step, i) => (
+            <li key={step} className="flex items-center gap-2 rounded bg-[#203647] p-3 text-xs font-medium text-white">
+              <span className="grid place-items-center shrink-0 w-6 h-6 rounded-full bg-white/15">{i + 1}</span>
+              {step}
+            </li>
+          ))}
+        </ol>
+      </section>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="eng-card p-4 space-y-2">

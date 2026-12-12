@@ -23,10 +23,8 @@ export const ComparePage: React.FC = () => {
 
   useEffect(() => {
     api
-      .listInspections({ page_size: 100 })
-      .then((res) => {
-        setInspections(res.items.filter((i) => i.current_version !== null));
-      })
+      .completedInspections()
+      .then(setInspections)
       .catch((e) => setErrorMsg(e.message));
   }, []);
 
@@ -80,7 +78,7 @@ export const ComparePage: React.FC = () => {
         )}
 
         <div className="overflow-x-auto max-h-64 border border-[#DCE1E7] rounded">
-          <table className="w-full text-left text-xs">
+          <table className="min-w-[600px] w-full text-left text-xs">
             <thead className="bg-[#F5F6F8] text-[#64748B] border-b border-[#DCE1E7] sticky top-0">
               <tr>
                 <th className="py-2 px-3 w-8">Select</th>
@@ -155,7 +153,7 @@ export const ComparePage: React.FC = () => {
             )}
 
             {result.comparison.comparable && (
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
                 <div className="p-3 rounded bg-[#F5F6F8] border border-[#DCE1E7]">
                   <div className="text-[#64748B]">Max Width Delta</div>
                   <div className="text-base font-semibold mt-0.5">

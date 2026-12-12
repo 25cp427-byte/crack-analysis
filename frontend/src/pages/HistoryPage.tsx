@@ -8,6 +8,9 @@ import { PriorityBadge } from "../components/PriorityBadge";
 export const HistoryPage: React.FC = () => {
   const navigate = useNavigate();
   const [items, setItems] = useState<InspectionSummary[]>([]);
+  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const requestId = React.useRef(0);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
 
@@ -20,20 +23,26 @@ export const HistoryPage: React.FC = () => {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const fetchList = useCallback(async () => {
+    const seq = ++requestId.current;
+    setError("");
     setLoading(true);
     try {
       const res = await api.listInspections({
         search: search || undefined,
         priority: priority || undefined,
         calibration_status: calStatus || undefined,
-        page_size: 50,
+        page, page_size: 50,
       });
+      if (seq !== requestId.current) return;
+      if (page > 1 && !res.items.length) setPage(page - 1);
       setItems(res.items);
       setTotal(res.total);
+    } catch (e: any) {
+      if (seq === requestId.current) setError(e.message);
     } finally {
-      setLoading(false);
+      if (seq === requestId.current) setLoading(false);
     }
-  }, [search, priority, calStatus]);
+  }, [search, priority, calStatus, page]);
 
   useEffect(() => {
     fetchList();
@@ -62,6 +71,7 @@ export const HistoryPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {error && <div role="alert" className="text-red-800">{error}</div>}
       {/* Filters */}
       <div className="eng-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
         <div className="sm:col-span-2">
@@ -74,13 +84,13 @@ export const HistoryPage: React.FC = () => {
               className="eng-input pl-8"
               placeholder="Filter inspections..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setPage(1); setSearch(e.target.value); }}
             />
           </div>
         </div>
         <div>
           <label className="block text-xs font-medium text-[#64748B] mb-1">Priority</label>
-          <select className="eng-input" value={priority} onChange={(e) => setPriority(e.target.value)}>
+          <select className="eng-input" value={priority} onChange={(e) => { setPage(1); setPriority(e.target.value); }}>
             <option value="">All Priorities</option>
             <option value="Low">Low</option>
             <option value="Moderate">Moderate</option>
@@ -91,7 +101,7 @@ export const HistoryPage: React.FC = () => {
         </div>
         <div>
           <label className="block text-xs font-medium text-[#64748B] mb-1">Calibration Status</label>
-          <select className="eng-input" value={calStatus} onChange={(e) => setCalStatus(e.target.value)}>
+          <select className="eng-input" value={calStatus} onChange={(e) => { setPage(1); setCalStatus(e.target.value); }}>
             <option value="">All Statuses</option>
             <option value="calibrated">Calibrated</option>
             <option value="uncalibrated">Uncalibrated</option>
@@ -103,13 +113,18 @@ export const HistoryPage: React.FC = () => {
       <div className="eng-card overflow-hidden">
         <div className="px-4 py-3 border-b border-[#DCE1E7] flex items-center justify-between">
           <h2 className="text-sm font-semibold">Saved Inspections ({total})</h2>
+          {total > 50 && <div className="flex gap-2 text-xs items-center">
+            <button type="button" className="btn-secondary p-2" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>Previous</button>
+            <span>Page {page} of {Math.ceil(total / 50)}</span>
+            <button type="button" className="btn-secondary p-2" disabled={page * 50 >= total || loading} onClick={() => setPage(page + 1)}>Next</button>
+          </div>}
           <button type="button" onClick={fetchList} className="btn-secondary px-2.5 py-1 text-xs flex items-center gap-1">
             <RefreshCw className="w-3.5 h-3.5" /> Refresh
           </button>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="min-w-[900px] w-full text-left text-xs">
             <thead className="bg-[#F5F6F8] text-[#64748B] border-b border-[#DCE1E7]">
               <tr>
                 <th className="py-2.5 px-3">Inspection ID</th>
@@ -193,7 +208,7 @@ export const HistoryPage: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDuplicate(item.id)}
+                          onClick={() => handleDuplicate(item.id).catch(e => setError(e.message))}
                           title="Duplicate Inspection Metadata"
                           className="btn-secondary p-1.5"
                         >
@@ -234,7 +249,7 @@ export const HistoryPage: React.FC = () => {
               <button type="button" onClick={() => setEditing(null)} className="btn-secondary px-3 py-1.5 text-xs">
                 Cancel
               </button>
-              <button type="button" onClick={handleSaveEdit} className="btn-primary px-4 py-1.5 text-xs">
+              <button type="button" onClick={() => handleSaveEdit().catch(e => setError(e.message))} className="btn-primary px-4 py-1.5 text-xs">
                 Save Changes
               </button>
             </div>
@@ -256,7 +271,7 @@ export const HistoryPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => handleDelete(confirmDelete)}
+                onClick={() => handleDelete(confirmDelete).catch(e => setError(e.message))}
                 className="px-4 py-1.5 text-xs rounded bg-[#B83A3A] text-white font-medium"
               >
                 Delete

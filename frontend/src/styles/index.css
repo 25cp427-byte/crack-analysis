@@ -65,3 +65,41 @@ body {
   outline: 2px solid #315D78;
   outline-offset: -1px;
 }
+
+/* Let long inspection IDs, model paths and formulas wrap inside their cards. */
+main {
+  overflow-wrap: anywhere;
+}
+main .eng-card,
+main :where(.flex, .grid) > :where(div, section, article, fieldset) {
+  min-width: 0;
+}
+main :is(.eng-input, .btn-primary, .btn-secondary) {
+  max-width: 100%;
+}
+main :is(.btn-primary, .btn-secondary) {
+  white-space: normal;
+  text-align: center;
+}
+main .flex.justify-between:not(.flex-col) {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+}
+main :is(button, a, .flex) > svg.lucide {
+  flex-shrink: 0;
+}
+main table {
+  overflow-wrap: break-word;
+}
+main pre {
+  white-space: pre-wrap;
+}
+
+/* Inactive tooltips retain their last coordinates after a resize. */
+main .recharts-tooltip-wrapper[style*="visibility: hidden"] {
+  display: none;
+}
+main .recharts-tooltip-wrapper {
+  max-width: 100%;
+  white-space: normal !important;
+}

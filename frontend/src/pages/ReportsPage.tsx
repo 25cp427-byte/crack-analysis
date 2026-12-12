@@ -5,13 +5,15 @@ import { InspectionSummary } from "../types";
 import { PriorityBadge } from "../components/PriorityBadge";
 
 export const ReportsPage: React.FC = () => {
+  const [error, setError] = useState("");
   const [items, setItems] = useState<InspectionSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     api
-      .listInspections({ page_size: 100 })
-      .then((res) => setItems(res.items.filter((i) => i.current_version !== null)))
+      .completedInspections()
+      .then(setItems)
+      .catch(e => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
 
@@ -44,7 +46,7 @@ export const ReportsPage: React.FC = () => {
 
       <div className="eng-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="min-w-[720px] w-full text-left text-xs">
             <thead className="bg-[#F5F6F8] text-[#64748B] border-b border-[#DCE1E7]">
               <tr>
                 <th className="py-2.5 px-3">Inspection ID</th>
@@ -65,7 +67,7 @@ export const ReportsPage: React.FC = () => {
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-[#64748B]">
-                    No analysed inspections ready for reporting yet.
+                    {error ? <span role="alert">{error}</span> : "No analysed inspections ready for reporting yet."}
                   </td>
                 </tr>
               ) : (

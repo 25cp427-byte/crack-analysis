@@ -30,6 +30,8 @@ def test_health_models_and_references(client: TestClient):
     m = client.get("/api/models/status")
     assert m.status_code == 200
     assert "segformer_b0" in m.json()["models"]
+    for retired in ("crackshm_segformer_b0_v1_epoch006", "crackshm_segformer_b0_v1_epoch013"):
+        assert retired not in m.json()["models"]
 
     ref = client.get("/api/references")
     assert ref.status_code == 200
@@ -57,7 +59,16 @@ def test_invalid_upload_rejected(client: TestClient):
     client.delete(f"/api/inspections/{insp['id']}")
 
 
-def test_full_inspection_pipeline_with_real_concrete_photo(client: TestClient):
+@pytest.mark.parametrize("model_id,mode", [
+    ("segformer_b0","standard"),
+    ("crackshm_segformer_b0_v1_epoch015","high_detail"),
+    ("crackshm_segformer_b0_v1_epoch015","hairline"),
+])
+def test_full_inspection_pipeline_with_real_concrete_photo(client: TestClient, model_id, mode):
+    if not client.get("/api/models/status").json()["models"].get(model_id, {}).get("available"):
+        if model_id == "segformer_b0":
+            pytest.fail("Baseline unavailable")
+        pytest.skip("Local prototype weights unavailable")
     """Run full workflow on Apache-2.0 CrackQR sample concrete crack photograph."""
     sample_img = ROOT / "datasets" / "samples" / "crackqr_mr.jpg"
     if not sample_img.is_file():
@@ -115,7 +126,7 @@ def test_full_inspection_pipeline_with_real_concrete_photo(client: TestClient):
         # 4. Run real SegFormer AI analysis
         an = client.post(
             f"/api/inspections/{insp_id}/analyse",
-            json={"model_name": "segformer_b0", "analysis_mode": "standard"},
+            json={"model_name": model_id, "analysis_mode": mode},
         )
         assert an.status_code == 202
 
@@ -126,9 +137,21 @@ def test_full_inspection_pipeline_with_real_concrete_photo(client: TestClient):
         res_out = client.get(f"/api/inspections/{insp_id}/results")
         assert res_out.status_code == 200
         rdata = res_out.json()
-        assert rdata["version"]["model_name"] == "segformer_b0"
+        review = rdata["visualizations"]["hairline"]
+        if mode == "hairline":
+            response = client.get(review)
+            assert response.status_code == 200 and response.content.startswith(b"\x89PNG")
+            assert "review_pixels" in rdata["version"]["preprocessing_params"]
+        else:
+            assert review is None
+        assert rdata["version"]["model_name"] == model_id
+        if model_id == "crackshm_segformer_b0_v1_epoch015":
+            assert rdata["version"]["model_version"] == "v1-epoch015"
+            assert rdata["version"]["preprocessing_params"]["seg_threshold"] == 0.60
         assert rdata["version"]["crack_count"] >= 1
 
+    initial = client.get(f"/api/inspections/{created_ids[0]}/results").json()["version"]["id"]
+    other = rdata["version"]["id"]
     # 6. Manual mask correction & recalculation on first inspection
     first_id = created_ids[0]
     mask_resp = client.get(f"/api/inspections/{first_id}/image/mask")
@@ -144,6 +167,16 @@ def test_full_inspection_pipeline_with_real_concrete_photo(client: TestClient):
     assert upd.json()["version_number"] == 2
     assert upd.json()["is_manually_corrected"] is True
 
+    base = f"/api/inspections/{first_id}"
+    for suffix in ("results", "export/json", "export/csv", "export/dxf", "report/pdf"):
+        assert client.get(f"{base}/{suffix}?version_id={other}").status_code == 404
+    assert client.put(f"{base}/mask", json={"base_version_id": initial, "mask_png_base64": b64}).status_code == 409
+    assert client.get(f"{base}/export/json?version_id={initial}").json()["analysis_version"]["version_number"] == 1
+    for suffix in ("export/csv","export/dxf","report/pdf"):
+        response = client.get(f"{base}/{suffix}?version_id={initial}")
+        assert response.status_code == 200 and "_v1." in response.headers["content-disposition"]
+    assert client.get(f"{base}/export/json").json()["analysis_version"]["version_number"] == 2
+    assert client.get("/api/inspections?analyzed_only=1&page_size=1").json()["items"][0]["current_version"]
     # 7. Compare inspections
     cmp_res = client.post("/api/inspections/compare", json={"inspection_ids": created_ids})
     assert cmp_res.status_code == 200

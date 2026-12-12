@@ -18,6 +18,21 @@ SEGFORMER_STD = (0.102, 0.102, 0.102)
 CRACK_CLASS_INDEX = 1
 
 
+def hairline_candidates(scores, threshold):
+    """Grow supported fine lines from stronger seeds, for human review only."""
+    seed = min(0.18, threshold * 0.4)
+    low = seed * 0.3
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        (scores >= low).astype(np.uint8), connectivity=8
+    )
+    keep = np.zeros(count, dtype=bool)
+    keep[labels[scores >= seed]] = True
+    keep[0] = False
+    keep &= stats[:, cv2.CC_STAT_AREA] >= 12
+    keep &= np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT]) >= 8
+    return keep[labels].astype(np.uint8) * 255
+
+
 class ModelWeightsMissingError(RuntimeError):
     pass
 
@@ -48,7 +63,7 @@ def _feather_weight_window(size: int) -> np.ndarray:
 
 class SegFormerCrackSegmentor(BaseCrackSegmentor):
     model_id = "segformer_b0"
-    display_name = "SegFormer-B0 (CrackQR Apache-2.0)"
+    display_name = "Width review - SegFormer-B0 (CrackQR Apache-2.0)"
     version = "CrackQR-20230407-B0"
 
     def __init__(self, weights_path: Optional[Path] = None):
@@ -149,23 +164,52 @@ class SegFormerCrackSegmentor(BaseCrackSegmentor):
             eff_patch = 512
             overlap = 0.0 if max(h, w) <= 640 else 0.125
 
-        try:
-            prob_map = self._run_tiled_prob_map(
-                model, rgb, device, eff_patch, overlap, batch_size=4 if device.type == "cuda" else 2
-            )
-        except RuntimeError as exc:
-            if "out of memory" in str(exc).lower() and device.type == "cuda":
-                torch.cuda.empty_cache()
-                warnings.append(
-                    "Insufficient GPU memory (CUDA OOM) during inference; fell back to CPU."
+        def tiled(frame, blend):
+            nonlocal device, model
+            # Leave room for the trainer on shared laptop GPUs.
+            batch_size = 2
+            if device.type == "cuda":
+                batch_size = 1 if torch.cuda.get_device_properties(device).total_memory <= 4 * 1024**3 else 4
+            try:
+                return self._run_tiled_prob_map(
+                    model, frame, device, eff_patch, blend, batch_size=batch_size
                 )
+            except RuntimeError as exc:
+                if device.type != "cuda" or "out of memory" not in str(exc).lower():
+                    raise
+                torch.cuda.empty_cache()
+                warnings.append("Insufficient GPU memory (CUDA OOM) during inference; fell back to CPU.")
                 device = torch.device("cpu")
                 model = self._ensure_loaded(device)
-                prob_map = self._run_tiled_prob_map(
-                    model, rgb, device, eff_patch, overlap, batch_size=2
-                )
+                return self._run_tiled_prob_map(model, frame, device, eff_patch, blend, batch_size=2)
+
+        prob_map = tiled(rgb, overlap)
+        review = None
+        extra = {}
+        if mode in ("high_detail", "hairline"):
+            # Cap the second pass to avoid expanding very large field photos.
+            scale = max(1.0, min(1.5, (12000000 / (h * w)) ** 0.5))
+            frame = rgb
+            if mode == "hairline":
+                lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
+                lab[:, :, 0] = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(lab[:, :, 0])
+                frame = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+                del lab
+            if scale > 1:
+                frame = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+            elif mode == "high_detail":
+                # Use a smaller second view if magnification would exceed the budget.
+                scale = 0.75
+                frame = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+            blend = overlap if mode == "high_detail" else 0.25
+            detail = cv2.resize(tiled(frame, blend), (w, h), interpolation=cv2.INTER_LINEAR)
+            extra = {"detail_scale": scale, "detail_overlap": blend}
+            if mode == "high_detail":
+                prob_map = cv2.addWeighted(prob_map, 0.6, detail, 0.4, 0)
             else:
-                raise
+                # Keep the standard pass untouched for measurements and reports.
+                review = hairline_candidates(np.maximum(prob_map, detail), float(np.clip(seg_threshold, 0.05, 0.95)))
+                warnings.append("Amber hairline candidates require visual review and are excluded from measurements.")
 
         thresh = float(np.clip(seg_threshold, 0.05, 0.95))
         binary_mask = ((prob_map >= thresh).astype(np.uint8)) * 255
@@ -190,7 +234,9 @@ class SegFormerCrackSegmentor(BaseCrackSegmentor):
             confidence_available=True,
             mean_confidence=round(mean_conf, 4) if mean_conf is not None else None,
             warnings=warnings,
+            review_mask=review,
             metadata={
+                **extra,
                 "patch_size": eff_patch,
                 "patch_overlap": overlap,
                 "seg_threshold": thresh,

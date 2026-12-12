@@ -1,3 +1,4 @@
+import { ValidationSummary } from "../components/ValidationSummary";
 import React, { useEffect, useState } from "react";
 import { Save, CheckCircle2, AlertTriangle } from "lucide-react";
 import { api } from "../services/api";
@@ -38,6 +39,7 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  if (errorMsg && (!cfg || !rules)) return <p role="alert">{errorMsg}</p>;
   if (!cfg || !rules) return <div className="text-sm text-[#64748B] py-10">Loading settings...</div>;
 
   return (
@@ -70,6 +72,7 @@ export const SettingsPage: React.FC = () => {
                     {m.available ? `Ready (${m.weights_size_mb} MB)` : "Weights Missing"}
                   </span>
                 </div>
+                <ValidationSummary model={m} />
                 <div className="text-[11px] text-[#64748B]">{m.notes}</div>
               </div>
             ))}
@@ -87,8 +90,11 @@ export const SettingsPage: React.FC = () => {
               value={cfg.default_model}
               onChange={(e) => setCfg({ ...cfg, default_model: e.target.value })}
             >
-              <option value="segformer_b0">SegFormer-B0 (CrackQR Apache-2.0)</option>
-              <option value="yolov8_seg">YOLOv8-Seg (Ultralytics + SAHI)</option>
+              {Object.entries(models?.models ?? {}).map(([id, info]: [string, any]) => (
+                <option key={id} value={id} disabled={!info.available}>
+                  {info.display_name || id}{info.available ? "" : " (Unavailable)"}
+                </option>
+              ))}
             </select>
           </div>
           <div>
@@ -189,10 +195,11 @@ export const SettingsPage: React.FC = () => {
 
           <div>
             <label className="block font-medium text-[#64748B] mb-1">Report Organization Name</label>
-            <input
-              className="eng-input"
+            <textarea
+              rows={1}
+              className="eng-input [field-sizing:content] resize-y"
               value={cfg.report_organization}
-              onChange={(e) => setCfg({ ...cfg, report_organization: e.target.value })}
+              onChange={(e) => setCfg({ ...cfg, report_organization: e.target.value.replace(/[\r\n]+/g, " ") })}
             />
           </div>
           <div>

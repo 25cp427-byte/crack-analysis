@@ -17,6 +17,7 @@ import {
 import { CrackMeasurementItem } from "../types";
 
 export type ViewLayerMode =
+  | "hairline"
   | "overlay"
   | "mask"
   | "skeleton"
@@ -34,6 +35,7 @@ interface MaskEditorCanvasProps {
   widthHeatmapUrl: string;
   branchVisUrl: string;
   bboxVisUrl: string;
+  hairlineUrl?: string;
   overlayUrl: string;
   imageWidth: number;
   imageHeight: number;
@@ -41,6 +43,7 @@ interface MaskEditorCanvasProps {
   selectedCrack: CrackMeasurementItem | null;
   onSaveCorrectedMask: (maskPngBase64: string, roiPolygon: number[][] | null) => Promise<void>;
   saving: boolean;
+  readOnly?: boolean;
 }
 
 export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
@@ -50,6 +53,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
   widthHeatmapUrl,
   branchVisUrl,
   bboxVisUrl,
+  hairlineUrl,
   overlayUrl,
   imageWidth,
   imageHeight,
@@ -57,6 +61,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
   selectedCrack,
   onSaveCorrectedMask,
   saving,
+  readOnly = false,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -90,6 +95,9 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
   const [rulerPts, setRulerPts] = useState<number[][]>([]);
   const [roiRect, setRoiRect] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
 
+  const [imageError, setImageError] = useState("");
+  const [maskReady, setMaskReady] = useState(false);
+  const canEdit = !readOnly && !saving && maskReady && ((viewMode === "overlay" && showMaskToggle) || viewMode === "mask");
   const isDrawing = useRef(false);
   const isPanning = useRef(false);
   const lastImgPt = useRef<{ x: number; y: number } | null>(null);
@@ -109,7 +117,9 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
 
   // Load images & initialize offscreen mask canvas
   useEffect(() => {
+    setMaskReady(false);
     const sImg = new Image();
+    sImg.onerror = () => setImageError("Source image unavailable. Reload this inspection.");
     sImg.crossOrigin = "anonymous";
     sImg.onload = () => {
       sourceImgRef.current = sImg;
@@ -120,6 +130,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
 
     const mImg = new Image();
     mImg.crossOrigin = "anonymous";
+    mImg.onerror = () => setImageError("Mask unavailable. Editing is disabled.");
     mImg.onload = () => {
       const off = document.createElement("canvas");
       off.width = imageWidth || mImg.naturalWidth;
@@ -130,6 +141,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
         originalMaskDataRef.current = octx.getImageData(0, 0, off.width, off.height);
       }
       maskCanvasRef.current = off;
+      setMaskReady(true);
       undoStack.current = [];
       redoStack.current = [];
       setUndoCount(0);
@@ -145,7 +157,11 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
       skelImgRef.current = skImg;
       redraw();
     };
+    skImg.onerror = () => setImageError("Skeleton image unavailable.");
     skImg.src = skeletonUrl;
+    return () => {
+      for (const img of [sImg, mImg, skImg]) img.onload = img.onerror = null;
+    };
   }, [sourceUrl, maskUrl, skeletonUrl, imageWidth, imageHeight, fitScreen]);
 
   // Load auxiliary visualization image when mode changes
@@ -154,6 +170,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
       width_heatmap: widthHeatmapUrl,
       branch_vis: branchVisUrl,
       bbox_vis: bboxVisUrl,
+      hairline: hairlineUrl ?? "",
       before_after: overlayUrl,
     };
     const targetUrl = urlMap[viewMode];
@@ -162,14 +179,17 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
       redraw();
       return;
     }
+    auxImgRef.current = null;
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
       auxImgRef.current = img;
       redraw();
     };
+    img.onerror = () => setImageError("Selected visualization unavailable. Try another layer.");
     img.src = targetUrl;
-  }, [viewMode, widthHeatmapUrl, branchVisUrl, bboxVisUrl, overlayUrl]);
+    return () => { img.onload = img.onerror = null; };
+  }, [viewMode, widthHeatmapUrl, branchVisUrl, bboxVisUrl, overlayUrl, hairlineUrl]);
 
   const redraw = useCallback(() => {
     const c = canvasRef.current;
@@ -209,7 +229,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
     ctx.translate(pan.x, pan.y);
     ctx.scale(zoom, zoom);
 
-    if (viewMode === "width_heatmap" || viewMode === "branch_vis" || viewMode === "bbox_vis") {
+    if (viewMode === "hairline" || viewMode === "width_heatmap" || viewMode === "branch_vis" || viewMode === "bbox_vis") {
       if (auxImgRef.current) {
         ctx.drawImage(auxImgRef.current, 0, 0, imageWidth, imageHeight);
       } else {
@@ -223,14 +243,14 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
       }
     } else {
       // Standard overlay / original / skeleton interactive view
-      if (showOriginalToggle && viewMode !== "skeleton") {
+      if (viewMode === "original" || (showOriginalToggle && viewMode === "overlay")) {
         ctx.drawImage(sImg, 0, 0, imageWidth, imageHeight);
       } else {
         ctx.fillStyle = "#1E293B";
         ctx.fillRect(0, 0, imageWidth, imageHeight);
       }
 
-      if (showMaskToggle && viewMode !== "original" && maskCanvasRef.current) {
+      if (showMaskToggle && viewMode === "overlay" && maskCanvasRef.current) {
         // Convert opaque black/white binary mask into transparent-background crimson overlay
         const mctx = maskCanvasRef.current.getContext("2d");
         if (mctx) {
@@ -262,7 +282,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
         }
       }
 
-      if ((showSkeletonToggle || viewMode === "skeleton") && skelImgRef.current) {
+      if (((viewMode === "overlay" && showSkeletonToggle) || viewMode === "skeleton") && skelImgRef.current) {
         ctx.save();
         ctx.globalAlpha = 0.9;
         ctx.globalCompositeOperation = "screen";
@@ -394,6 +414,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
       setRulerPts((prev) => (prev.length >= 2 ? [[pt.x, pt.y]] : [...prev, [pt.x, pt.y]]));
       return;
     }
+    if (!canEdit) return;
     if (tool === "roi") {
       roiStart.current = pt;
       setRoiRect({ x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y });
@@ -417,6 +438,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
       setPan({ x: panStart.current.px + dx, y: panStart.current.py + dy });
       return;
     }
+    if (!canEdit) return;
     if (tool === "roi" && roiStart.current) {
       const pt = toImageCoords(e.clientX, e.clientY);
       setRoiRect({ x1: roiStart.current.x, y1: roiStart.current.y, x2: pt.x, y2: pt.y });
@@ -444,6 +466,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
     redoStack.current.push(octx.getImageData(0, 0, off.width, off.height));
     const prev = undoStack.current.pop()!;
     octx.putImageData(prev, 0, 0);
+    setHasEdits(true);
     setUndoCount(undoStack.current.length);
     setRedoCount(redoStack.current.length);
     redraw();
@@ -457,6 +480,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
     undoStack.current.push(octx.getImageData(0, 0, off.width, off.height));
     const nxt = redoStack.current.pop()!;
     octx.putImageData(nxt, 0, 0);
+    setHasEdits(true);
     setUndoCount(undoStack.current.length);
     setRedoCount(redoStack.current.length);
     redraw();
@@ -491,16 +515,25 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
         [x1, y2],
       ];
     }
+    if (roiRect && !roiPoly) {
+      setImageError("Draw a region wider and taller than 10 pixels, or reset the selection.");
+      return;
+    }
     await onSaveCorrectedMask(dataUrl, roiPoly);
-    setHasEdits(false);
   };
 
-  const toggleFullscreen = () => {
-    if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => undefined);
-    } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => undefined);
+  useEffect(() => {
+    const sync = () => setIsFullscreen(document.fullscreenElement === containerRef.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await containerRef.current?.requestFullscreen();
+    } catch {
+      setImageError("Fullscreen is unavailable in this browser.");
     }
   };
 
@@ -510,13 +543,22 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
       : null;
 
   return (
-    <div ref={containerRef} className="eng-card p-3 space-y-3 bg-white">
+    <div ref={containerRef} className="eng-card p-3 space-y-3 bg-white overflow-auto">
+      {imageError && <div role="alert" className="text-red-800 text-xs">{imageError} <button type="button" onClick={() => setImageError("")}>Dismiss</button></div>}
+      {hairlineUrl && (
+        <p className="text-xs leading-relaxed rounded border border-amber-300 bg-amber-50 p-3 text-amber-950">
+          Open Hairline Review to compare the red measured mask with amber candidates.
+          Amber can include paint edges or texture. Check Original, then use Overlay to trace verified cracks manually.
+          Unconfirmed candidates are excluded from measurements and reports.
+        </p>
+      )}
       {/* View Mode Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE1E7] pb-2.5">
         <div className="flex flex-wrap gap-1">
           {(
             [
               ["overlay", "Overlay"],
+              ["hairline", "Hairline Review"],
               ["mask", "Binary Mask"],
               ["skeleton", "Skeleton"],
               ["width_heatmap", "Width Heatmap"],
@@ -526,11 +568,11 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
               ["side_by_side", "Side-by-Side"],
               ["before_after", "Before/After Slider"],
             ] as Array<[ViewLayerMode, string]>
-          ).map(([id, lbl]) => (
+          ).filter(([id]) => id !== "hairline" || hairlineUrl).map(([id, lbl]) => (
             <button
               key={id}
               type="button"
-              onClick={() => setViewMode(id)}
+              onClick={() => { setViewMode(id); setTool("pan"); }}
               className={`px-2.5 py-1 text-xs rounded border ${
                 viewMode === id
                   ? "bg-[#203647] text-white border-[#203647]"
@@ -543,6 +585,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 text-xs">
+          {viewMode !== "side_by_side" && <>
           <button type="button" onClick={() => setZoom((z) => Math.min(10, z * 1.25))} className="btn-secondary p-1.5" title="Zoom In">
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
@@ -552,21 +595,22 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
           <button type="button" onClick={fitScreen} className="btn-secondary px-2 py-1 text-xs">
             Fit
           </button>
+          </>}
           <button type="button" onClick={toggleFullscreen} className="btn-secondary p-1.5" title="Fullscreen">
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
 
-      {/* Layer toggles + Manual Annotation Toolbar */}
+      {viewMode !== "side_by_side" && <>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
+        {viewMode === "overlay" && <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={showOriginalToggle} onChange={(e) => setShowOriginalToggle(e.target.checked)} />
             <span>Original</span>
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
-            <input type="checkbox" checked={showMaskToggle} onChange={(e) => setShowMaskToggle(e.target.checked)} />
+            <input type="checkbox" checked={showMaskToggle} onChange={(e) => { setShowMaskToggle(e.target.checked); setTool("pan"); }} />
             <span>Mask</span>
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
@@ -585,7 +629,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
               className="w-20"
             />
           </label>
-        </div>
+        </div>}
 
         {/* Interactive tools */}
         <div className="flex flex-wrap items-center gap-1.5">
@@ -597,7 +641,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
               ["ruler", "2-Pt Measure", Ruler],
               ["roi", "ROI Box", Square],
             ] as const
-          ).map(([tid, label, Icon]) => (
+          ).filter(([id]) => id === "pan" || (id === "ruler" ? viewMode !== "before_after" : canEdit)).map(([tid, label, Icon]) => (
             <button
               key={tid}
               type="button"
@@ -611,7 +655,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
             </button>
           ))}
 
-          {(tool === "brush" || tool === "eraser") && (
+          {canEdit && (tool === "brush" || tool === "eraser") && (
             <label className="flex items-center gap-1 px-2">
               <span>Size {brushSize}px</span>
               <input
@@ -625,6 +669,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
             </label>
           )}
 
+          {canEdit && <>
           <button type="button" onClick={handleUndo} disabled={undoCount === 0} className="btn-secondary p-1.5 disabled:opacity-40" title="Undo">
             <Undo2 className="w-3.5 h-3.5" />
           </button>
@@ -636,15 +681,17 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
           </button>
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || (!hasEdits && !roiRect)}
             onClick={handleSave}
             className="btn-primary px-3 py-1 flex items-center gap-1.5"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{saving ? "Recalculating..." : hasEdits || roiRect ? "Recalculate Measurements" : "Save & Recalculate"}</span>
           </button>
+          </>}
         </div>
       </div>
+      </>}
 
       {viewMode === "before_after" && (
         <div className="flex items-center gap-3 text-xs text-[#64748B]">
@@ -687,7 +734,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
         />
       )}
 
-      {/* Manual 2-point ruler & ROI status bar */}
+      {viewMode !== "side_by_side" && <>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
         <div>
           Image dimensions: {imageWidth} × {imageHeight} px | Zoom: {Math.round(zoom * 100)}%
@@ -700,6 +747,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
           </div>
         )}
       </div>
+      </>}
     </div>
   );
 };

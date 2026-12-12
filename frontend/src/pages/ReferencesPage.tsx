@@ -42,7 +42,7 @@ export const ReferencesPage: React.FC = () => {
           <h3 className="text-sm font-semibold">Repository-to-Module Mapping</h3>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="min-w-[560px] w-full text-left text-xs">
             <thead className="bg-[#F5F6F8] text-[#64748B] border-b border-[#DCE1E7]">
               <tr>
                 <th className="py-2 px-3">Repository / Library</th>

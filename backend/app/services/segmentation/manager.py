@@ -1,3 +1,4 @@
+import json
 from typing import Any, Dict
 import numpy as np
 import torch
@@ -7,12 +8,36 @@ from app.services.segmentation.segformer_segmentor import SegFormerCrackSegmento
 from app.services.segmentation.yolo_segmentor import YOLOv8CrackSegmentor
 
 
+class ValidationSnapshot(SegFormerCrackSegmentor):
+    def __init__(self, manifest):
+        self.stats = json.loads(manifest.read_text(encoding="utf8"))
+        epoch = self.stats["epoch"]
+        self.version = f"v1-epoch{epoch:03d}"
+        self.model_id = f"crackshm_segformer_b0_v1_epoch{epoch:03d}"
+        self.display_name = f"Custom model - CrackSHM SegFormer-B0 v1 (epoch {epoch})"
+        self.default_threshold = self.stats["threshold"]
+        super().__init__(manifest.parent / f"{self.model_id}.pth")
+
+    def status_info(self):
+        info = super().status_info()
+        info.update(validation=self.stats, seg_threshold=self.default_threshold,
+                    notes="Prototype for visual review. Independent evaluation and field validation pending.")
+        return info
+
+
 class SegmentationManager:
     def __init__(self):
         self._models: Dict[str, BaseCrackSegmentor] = {
             "segformer_b0": SegFormerCrackSegmentor(),
             "yolov8_seg": YOLOv8CrackSegmentor(),
         }
+
+        from app.core.config import settings
+        for manifest in (settings.models_root / "segformer").glob("crackshm_segformer_b0_v1_epoch*.validation.json"):
+            if manifest.name.endswith(("epoch006.validation.json", "epoch013.validation.json")):
+                continue
+            snapshot = ValidationSnapshot(manifest)
+            self._models[snapshot.model_id] = snapshot
 
     def get_model(self, model_id: str) -> BaseCrackSegmentor:
         if model_id not in self._models:
