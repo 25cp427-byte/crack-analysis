@@ -807,6 +807,25 @@ def update_manual_mask(
         current = _analysis_version(db, inspection_id, None)
         if current is None or current.id != payload.base_version_id:
             raise HTTPException(status_code=409, detail="The current version changed. Reload results before editing.")
+    if payload.reference:
+        if payload.base_version_id is None or current.is_calibrated:
+            raise HTTPException(status_code=409, detail="Select the current uncalibrated version.")
+        image = cv2.imread(current.source_image_path)
+        if image is None:
+            raise HTTPException(status_code=404, detail="Source image missing.")
+        h, w = image.shape[:2]
+        pts = payload.reference.points
+        if any(not (0 <= x < w and 0 <= y < h) for x, y in pts):
+            raise HTTPException(status_code=422, detail="Select both points inside the photograph.")
+        try:
+            scale = calibrate_manual_two_point(image, pts[0], pts[1], payload.reference.distance_mm)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        scale["marker_corners_json"] = scale.pop("marker_corners")
+        db.add(CalibrationRecord(inspection_id=inspection_id, **scale))
+        db.get(Inspection, inspection_id).calibration_status = "calibrated"
+        db.flush()
+        del image
     b64 = payload.mask_png_base64
     if "," in b64:
         b64 = b64.split(",", 1)[1]

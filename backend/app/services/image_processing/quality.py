@@ -50,11 +50,27 @@ def create_thumbnail(image_bgr: np.ndarray, dest_path: Path, max_dim: int = 640)
     return dest_path
 
 
+def _usable_marker(quad: np.ndarray, w: int, h: int) -> bool:
+    # Reject tiny false positives before they can override a larger reference.
+    sides = np.linalg.norm(np.roll(quad, -1, axis=0) - quad, axis=1)
+    return cv2.isContourConvex(quad) and float(sides.min()) >= 24.0 and stable_projection(quad, w, h)
+
+
+def stable_projection(quad: np.ndarray, w: int, h: int) -> bool:
+    # A zero projective denominator within the photo makes full-frame warping invalid.
+    unit = np.float32([[0, 0], [1, 0], [1, 1], [0, 1]])
+    transform = cv2.getPerspectiveTransform(quad, unit)
+    bounds = np.array([[0, 0, 1], [w, 0, 1], [w, h, 1], [0, h, 1]])
+    z = bounds @ transform[2]
+    return bool(np.min(z) > 0.1 * np.max(z))
+
+
 def detect_reference_marker(image_bgr: np.ndarray) -> Tuple[Optional[np.ndarray], Optional[str]]:
     """Detect a square ArUco (DICT_4X4_50 prioritized) or QR reference marker with sub-pixel corners."""
     gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
     clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8)).apply(gray)
 
+    h, w = gray.shape[:2]
     # 1. Prioritize ArUco fiducial markers (DICT_4X4_50 IDs 0-3 used in CrackSHM marker sheets)
     if hasattr(cv2, "aruco"):
         aruco_dicts = [
@@ -80,15 +96,14 @@ def detect_reference_marker(image_bgr: np.ndarray) -> Tuple[Optional[np.ndarray]
                             )
                         )
                         quad = corners[best_idx].reshape(4, 2).astype(np.float32)
-                        if cv2.contourArea(quad) > 100.0:
+                        if _usable_marker(quad, w, h):
                             marker_id = int(ids[best_idx][0])
                             return _order_quad_points(quad), f"ArUco {dict_name} (ID {marker_id})"
-            except Exception:
+            except cv2.error:
                 continue
 
     # 2. Fallback: standard QR code detection
     qr_det = cv2.QRCodeDetector()
-    h, w = gray.shape[:2]
     scales = [1.0]
     if max(h, w) > 1600:
         scales.append(1200.0 / max(h, w))
@@ -109,11 +124,25 @@ def detect_reference_marker(image_bgr: np.ndarray) -> Tuple[Optional[np.ndarray]
             try:
                 ok, pts = qr_det.detect(img_s)
                 if ok and pts is not None and len(pts) > 0:
-                    quad = pts[0].reshape(4, 2).astype(np.float32) / s
-                    if cv2.contourArea(quad) > 100.0:
+                    quad = pts[0].reshape(4, 2).astype(np.float32)
+                    quad *= [w / img_s.shape[1], h / img_s.shape[0]]
+                    if _usable_marker(quad, w, h):
                         return _order_quad_points(quad), "QR Code"
-            except Exception:
+            except cv2.error:
                 continue
+
+    # Finder-pattern detection can recover distant QR codes missed by the default detector.
+    if hasattr(cv2, "QRCodeDetectorAruco"):
+        alternate = cv2.QRCodeDetectorAruco()
+        for candidate in (gray, clahe):
+            try:
+                ok, pts = alternate.detect(candidate)
+            except cv2.error:
+                continue
+            if ok and pts is not None:
+                quad = _order_quad_points(pts[0])
+                if _usable_marker(quad, w, h):
+                    return quad, "QR Code"
 
     return None, None
 
@@ -126,14 +155,11 @@ def detect_qr_corners(image_bgr: np.ndarray) -> Optional[np.ndarray]:
 
 def _order_quad_points(pts: np.ndarray) -> np.ndarray:
     """Order 4 points consistently as [top-left, top-right, bottom-right, bottom-left]."""
-    rect = np.zeros((4, 2), dtype=np.float32)
-    s = pts.sum(axis=1)
-    rect[0] = pts[np.argmin(s)]  # TL
-    rect[2] = pts[np.argmax(s)]  # BR
-    diff = np.diff(pts, axis=1)
-    rect[1] = pts[np.argmin(diff)]  # TR
-    rect[3] = pts[np.argmax(diff)]  # BL
-    return rect
+    # Circular order avoids assigning the same vertex twice on rotated markers.
+    pts = np.asarray(pts, dtype=np.float32).reshape(4, 2)
+    delta = pts - pts.mean(axis=0)
+    ring = pts[np.argsort(np.arctan2(delta[:, 1], delta[:, 0]))]
+    return np.roll(ring, -int(np.argmin(ring.sum(axis=1))), axis=0)
 
 
 def assess_image_quality(

@@ -30,4 +30,4 @@ Hardware recommendations: NVIDIA RTX GPU (4 GB+ VRAM, e.g., RTX 3050 Laptop GPU)
 
 ## Bundled prototype and optional area model
 
-The [epoch 15 model](../models/segformer/README.md) ships in Git and is available after backend startup. The optional OpenSistemas YOLOv8m checkpoint is separate. See [source, license and checksums](../models/yolov8/OpenSistemas-source.txt). Only use trusted model files.
+The [epoch 29 model](EPOCH29.md) is the latest custom snapshot. The [epoch 15 model](../models/segformer/README.md) ships in Git and is available after backend startup. The optional OpenSistemas YOLOv8m checkpoint is separate. See [source, license and checksums](../models/yolov8/OpenSistemas-source.txt). Only use trusted model files.

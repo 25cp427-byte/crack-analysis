@@ -473,7 +473,7 @@ def recalculate_from_corrected_mask(
         geometric_pattern=metrics["geometric_pattern"],
         inspection_priority=cls_out["priority"],
         scale_mm_per_px=scale,
-        calibration_mode=current_ver.calibration_mode,
+        calibration_mode=calibration.mode if is_calibrated else "uncalibrated",
         is_calibrated=is_calibrated,
         rule_snapshot_json=cls_out["rules_used"],
         preprocessing_params_json={

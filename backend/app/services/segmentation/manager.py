@@ -21,7 +21,8 @@ class ValidationSnapshot(SegFormerCrackSegmentor):
     def status_info(self):
         info = super().status_info()
         info.update(validation=self.stats, seg_threshold=self.default_threshold,
-                    notes="Prototype for visual review. Independent evaluation and field validation pending.")
+                    notes=("Synthetic evaluation complete. Field accuracy unverified." if self.stats.get("evaluation")
+                           else "Prototype for visual review. Independent evaluation and field validation pending."))
         return info
 
 

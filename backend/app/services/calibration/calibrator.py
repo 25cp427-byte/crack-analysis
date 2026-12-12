@@ -12,7 +12,7 @@ import qrcode
 from PIL import Image, ImageDraw, ImageFont
 
 from app.services.image_processing.quality import (
-    detect_qr_corners,
+    stable_projection,
     detect_reference_marker,
     _order_quad_points,
 )
@@ -38,7 +38,7 @@ def calibrate_automatic_qr(
                 "status": "failed",
                 "mode": "automatic_qr",
                 "error": (
-                    "Automatic marker calibration failed: no ArUco (DICT_4X4_50) or QR reference marker detected. "
+                    "Automatic marker calibration failed: no reliable ArUco or QR marker found. Try a closer, straight-on photo. "
                     "Use manual calibration or uncalibrated mode."
                 ),
             }
@@ -53,6 +53,9 @@ def calibrate_automatic_qr(
         float(np.linalg.norm(src_corners[0] - src_corners[3])),
     ]
     target_side_px = max(side_lengths)
+    if not stable_projection(src_corners, image_bgr.shape[1], image_bgr.shape[0]):
+        return {"status": "failed", "mode": "automatic_qr",
+                "error": "Unstable perspective. Retake straight on or use a known reference distance."}
     if target_side_px < 12.0:
         return {
             "status": "failed",
@@ -70,6 +73,8 @@ def calibrate_automatic_qr(
     valid_mask_path = output_rectified_path.with_name(f"{output_rectified_path.stem}_valid.png")
     cv2.imwrite(str(valid_mask_path), valid_mask)
 
+    # Rectification may downsample the full frame to fit the 6000 px limit.
+    target_side_px = float(np.linalg.norm(dst_corners[1] - dst_corners[0]))
     scale_mm_per_px = reference_size_mm / target_side_px
     skew_ratio = max(side_lengths) / max(1e-6, min(side_lengths))
 
@@ -146,6 +151,8 @@ def calibrate_manual_four_point(
 
     src_corners = _order_quad_points(np.array(corners, dtype=np.float32))
     area = cv2.contourArea(src_corners)
+    if not stable_projection(src_corners, image_bgr.shape[1], image_bgr.shape[0]):
+        raise ValueError("Unstable perspective. Check the corners or retake straight on.")
     if area < 100.0:
         raise ValueError("Selected quadrilateral area is too small for perspective rectification.")
 
@@ -166,7 +173,8 @@ def calibrate_manual_four_point(
     valid_mask_path = output_rectified_path.with_name(f"{output_rectified_path.stem}_valid.png")
     cv2.imwrite(str(valid_mask_path), valid_mask)
 
-    scale_mm_per_px = 1.0 / px_per_mm
+    target_w_px = float(np.linalg.norm(dst_corners[1] - dst_corners[0]))
+    scale_mm_per_px = width_mm / target_w_px
     return {
         "status": "calibrated",
         "mode": "manual_four_point",

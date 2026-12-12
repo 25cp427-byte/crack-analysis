@@ -63,6 +63,7 @@ def test_invalid_upload_rejected(client: TestClient):
     ("segformer_b0","standard"),
     ("crackshm_segformer_b0_v1_epoch015","high_detail"),
     ("crackshm_segformer_b0_v1_epoch015","hairline"),
+    ("crackshm_segformer_b0_v1_epoch029","high_detail"),
 ])
 def test_full_inspection_pipeline_with_real_concrete_photo(client: TestClient, model_id, mode):
     if not client.get("/api/models/status").json()["models"].get(model_id, {}).get("available"):
@@ -148,6 +149,9 @@ def test_full_inspection_pipeline_with_real_concrete_photo(client: TestClient, m
         if model_id == "crackshm_segformer_b0_v1_epoch015":
             assert rdata["version"]["model_version"] == "v1-epoch015"
             assert rdata["version"]["preprocessing_params"]["seg_threshold"] == 0.60
+        if model_id.endswith("epoch029"):
+            assert rdata["version"]["model_version"] == "v1-epoch029"
+            assert rdata["version"]["preprocessing_params"]["seg_threshold"] == 0.30
         assert rdata["version"]["crack_count"] >= 1
 
     initial = client.get(f"/api/inspections/{created_ids[0]}/results").json()["version"]["id"]

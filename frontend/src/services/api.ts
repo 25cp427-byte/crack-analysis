@@ -131,13 +131,13 @@ export const api = {
       `/api/inspections/${inspectionId}/results${versionId ? `?version_id=${versionId}` : ""}`
     ),
 
-  updateMask: (inspectionId: string, mask_png_base64: string, roi_polygon?: number[][] | null, base_version_id?: number) =>
+  updateMask: (inspectionId: string, mask_png_base64: string, roi_polygon?: number[][] | null, base_version_id?: number, reference?: { points: number[][]; distance_mm: number }) =>
     request<{ status: string; version_id: number; version_number: number }>(
       `/api/inspections/${inspectionId}/mask`,
       {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mask_png_base64, roi_polygon, base_version_id }),
+        body: JSON.stringify({ mask_png_base64, roi_polygon, base_version_id, reference }),
       }
     ),
 

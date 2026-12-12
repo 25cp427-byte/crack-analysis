@@ -20,6 +20,9 @@ export const ValidationSummary: React.FC<{ model: any }> = ({ model }) => {
         ))}
       </div>
       <p>Epoch {stats.epoch} · {stats.n} synthetic validation images · Threshold {stats.threshold.toFixed(2)}</p>
+      {stats.evaluation && (
+        <p>Held-out synthetic test · {stats.evaluation.n} images · IoU {(100 * stats.evaluation.iou).toFixed(2)}% · Dice {(100 * stats.evaluation.dice).toFixed(2)}%</p>
+      )}
       <p>For visual review only. Field accuracy and crack width measurements remain unverified.</p>
     </div>
   );

@@ -80,12 +80,12 @@ export const ResultsPage: React.FC = () => {
     loadResults();
   }, [loadResults, refresh]);
 
-  const handleSaveMask = async (maskB64: string, roiPoly: number[][] | null) => {
+  const handleSaveMask = async (maskB64: string, roiPoly: number[][] | null, reference?: { points: number[][]; distance_mm: number }) => {
     if (!targetId) return;
     setSaving(true);
     setErrorMsg(null);
     try {
-      const res = await api.updateMask(targetId, maskB64, roiPoly, data?.version?.id);
+      const res = await api.updateMask(targetId, maskB64, roiPoly, data?.version?.id, reference);
       setVersionId(res.version_id);
     } catch (err: any) {
       setErrorMsg(err.message);
@@ -242,6 +242,13 @@ export const ResultsPage: React.FC = () => {
         </div>
       ) : (
         <>
+          {!version.is_calibrated && (
+            <div className="eng-card p-4 text-sm">
+              <strong>Scale required for measurements in mm</strong>
+              <p>{historical ? "Open the current version to calibrate." :
+                "Select 2-Pt Measure. Mark a known distance on the same flat surface as the crack, then enter its length in mm. Use a straight-on photo. If no distance is known, retake the photo with a ruler or marker."}</p>
+            </div>
+          )}
           {/* Summary Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 min-[1450px]:grid-cols-8 gap-2.5">
             <div className="eng-card p-3">
@@ -251,25 +258,25 @@ export const ResultsPage: React.FC = () => {
             <div className="eng-card p-3">
               <div className="text-[11px] text-[#64748B]">Max Width</div>
               <div className="text-lg font-semibold mt-0.5">
-                {version.max_width_mm !== null ? `${version.max_width_mm} mm` : `${version.max_width_px ?? "N/A"} px`}
+                {version.max_width_mm != null ? `${version.max_width_mm} mm` : "N/A"}
               </div>
             </div>
             <div className="eng-card p-3">
               <div className="text-[11px] text-[#64748B]">Avg Width</div>
               <div className="text-lg font-semibold mt-0.5">
-                {version.avg_width_mm !== null ? `${version.avg_width_mm} mm` : `${version.avg_width_px ?? "N/A"} px`}
+                {version.avg_width_mm != null ? `${version.avg_width_mm} mm` : "N/A"}
               </div>
             </div>
             <div className="eng-card p-3">
               <div className="text-[11px] text-[#64748B]">Total Length</div>
               <div className="text-lg font-semibold mt-0.5">
-                {version.total_length_mm !== null ? `${version.total_length_mm} mm` : `${version.total_length_px} px`}
+                {version.total_length_mm != null ? `${version.total_length_mm} mm` : "N/A"}
               </div>
             </div>
             <div className="eng-card p-3">
               <div className="text-[11px] text-[#64748B]">Total Area</div>
               <div className="text-lg font-semibold mt-0.5">
-                {version.total_area_mm2 !== null ? `${version.total_area_mm2} mm²` : `${version.total_area_px} px²`}
+                {version.total_area_mm2 != null ? `${version.total_area_mm2} mm²` : "N/A"}
               </div>
             </div>
             <div className="eng-card p-3">
@@ -393,19 +400,19 @@ export const ResultsPage: React.FC = () => {
                         >
                           <td className="py-2 px-3 font-semibold">{c.crack_label}</td>
                           <td className="py-2 px-3">
-                            {c.min_width_mm !== null ? `${c.min_width_mm} mm` : `${c.min_width_px} px`}
+                            {c.min_width_mm != null ? `${c.min_width_mm} mm` : "N/A"}
                           </td>
                           <td className="py-2 px-3 font-medium">
-                            {c.max_width_mm !== null ? `${c.max_width_mm} mm` : `${c.max_width_px} px`}
+                            {c.max_width_mm != null ? `${c.max_width_mm} mm` : "N/A"}
                           </td>
                           <td className="py-2 px-3">
-                            {c.avg_width_mm !== null ? `${c.avg_width_mm} mm` : `${c.avg_width_px} px`}
+                            {c.avg_width_mm != null ? `${c.avg_width_mm} mm` : "N/A"}
                           </td>
                           <td className="py-2 px-3">
-                            {c.length_mm !== null ? `${c.length_mm} mm` : `${c.length_px} px`}
+                            {c.length_mm != null ? `${c.length_mm} mm` : "N/A"}
                           </td>
                           <td className="py-2 px-3">
-                            {c.area_mm2 !== null ? `${c.area_mm2} mm²` : `${c.area_px} px²`}
+                            {c.area_mm2 != null ? `${c.area_mm2} mm²` : "N/A"}
                           </td>
                           <td className="py-2 px-3">
                             {c.orientation_deg}° ({c.orientation_class})

@@ -41,7 +41,7 @@ interface MaskEditorCanvasProps {
   imageHeight: number;
   scaleMmPerPx: number | null;
   selectedCrack: CrackMeasurementItem | null;
-  onSaveCorrectedMask: (maskPngBase64: string, roiPolygon: number[][] | null) => Promise<void>;
+  onSaveCorrectedMask: (maskPngBase64: string, roiPolygon: number[][] | null, reference?: { points: number[][]; distance_mm: number }) => Promise<void>;
   saving: boolean;
   readOnly?: boolean;
 }
@@ -92,6 +92,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
   const [undoCount, setUndoCount] = useState(0);
   const [redoCount, setRedoCount] = useState(0);
 
+  const [knownMm, setKnownMm] = useState("");
   const [rulerPts, setRulerPts] = useState<number[][]>([]);
   const [roiRect, setRoiRect] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
 
@@ -498,7 +499,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
     redraw();
   };
 
-  const handleSave = async () => {
+  const handleSave = async (calibrate = false) => {
     const off = maskCanvasRef.current;
     if (!off) return;
     const dataUrl = off.toDataURL("image/png");
@@ -519,7 +520,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
       setImageError("Draw a region wider and taller than 10 pixels, or reset the selection.");
       return;
     }
-    await onSaveCorrectedMask(dataUrl, roiPoly);
+    await onSaveCorrectedMask(dataUrl, roiPoly, calibrate ? { points: rulerPts, distance_mm: Number(knownMm) } : undefined);
   };
 
   useEffect(() => {
@@ -682,7 +683,7 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
           <button
             type="button"
             disabled={saving || (!hasEdits && !roiRect)}
-            onClick={handleSave}
+            onClick={() => handleSave()}
             className="btn-primary px-3 py-1 flex items-center gap-1.5"
           >
             <Save className="w-3.5 h-3.5" />
@@ -693,6 +694,19 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
       </div>
       </>}
 
+      {!scaleMmPerPx && !readOnly && tool === "ruler" && (
+        <div className="flex flex-wrap items-center gap-3 rounded bg-sky-50 p-3 text-sm">
+          <span>Mark two endpoints of a known length on the wall ({rulerPts.length}/2).</span>
+          <label>Reference length (mm)
+            <input type="number" min="0" step="any" className="eng-input" value={knownMm}
+              onChange={e => setKnownMm(e.target.value)} />
+          </label>
+          <button type="button" className="btn-primary" onClick={() => handleSave(true)}
+            disabled={!maskReady || saving || !rulerDistPx || rulerDistPx < 2 || !(Number(knownMm) > 0)}>
+            Save mask and calculate in mm
+          </button>
+        </div>
+      )}
       {viewMode === "before_after" && (
         <div className="flex items-center gap-3 text-xs text-[#64748B]">
           <span>Before (Original)</span>
@@ -742,8 +756,8 @@ export const MaskEditorCanvas: React.FC<MaskEditorCanvasProps> = ({
         </div>
         {rulerDistPx !== null && (
           <div className="font-medium text-[#1F2937]">
-            Manual 2-Point Distance: {rulerDistPx.toFixed(2)} px
-            {scaleMmPerPx ? ` (${(rulerDistPx * scaleMmPerPx).toFixed(2)} mm)` : " (Uncalibrated)"}
+            Manual 2-Point Distance:
+            {scaleMmPerPx ? ` (${(rulerDistPx * scaleMmPerPx).toFixed(2)} mm)` : "Scale required"}
           </div>
         )}
       </div>

@@ -56,7 +56,13 @@ class AnalyseRequest(BaseModel):
     roi_polygon: Optional[List[List[float]]] = None
 
 
+class ScaleReference(BaseModel):
+    points: List[tuple[float, float]] = Field(min_length=2, max_length=2)
+    distance_mm: float = Field(gt=0, allow_inf_nan=False)
+
+
 class MaskUpdateRequest(BaseModel):
+    reference: Optional[ScaleReference] = None
     base_version_id: Optional[int] = Field(None, gt=0)
     mask_png_base64: str
     roi_polygon: Optional[List[List[float]]] = None

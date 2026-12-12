@@ -99,17 +99,17 @@ Expect health status **ok** and a connected database. A blank loaded device is n
 |---|---|---|
 | Review crack width | CrackQR SegFormer-B0 | setup.ps1 downloads the baseline |
 | Review affected area | YOLOv8m-Seg with SAHI | Optional. Supply trusted crack segmentation weights at `models/yolov8/best.pt`. [Source and checksums](https://github.com/25cp427-byte/crack-analysis/blob/main/models/yolov8/OpenSistemas-source.txt) |
-| Test the custom model | CrackSHM SegFormer-B0 epoch 15 | Bundled with its validation JSON in `models/segformer` |
+| Test the custom model | CrackSHM SegFormer-B0 epoch 29 | Bundled with its validation JSON in `models/segformer` |
 
 These roles are suggested workflows. Each run uses one model for its mask and measurements. The application does not automatically combine width from one run with area from another.
 
-1. Open Settings. Choose the model and Auto or CPU, then save preferences. For epoch 15 try High Detail with 512-pixel tiles and 0.25 overlap. Its model-specific threshold is 0.60. The general segmentation threshold does not override that default in a new inspection.
+1. Open Settings. Choose the model and Auto or CPU, then save preferences. For epoch 29 try High Detail with 512-pixel tiles and 0.25 overlap. Its model-specific threshold is 0.30. The general segmentation threshold does not override that default in a new inspection.
 2. Open [New Inspection](http://127.0.0.1:5173/inspections/new), enter member details and upload a sharp, evenly lit photo. For a first test use `datasets/samples/crackqr_mr.jpg` if present.
 3. Calibrate using the actual marker dimensions or a known distance in the same plane. Without a verified scale, use pixel units.
 4. Run Standard for speed or High Detail for overlapping tiles. SegFormer also offers Hairline Review. Amber candidates are excluded from measurements until manually traced and saved.
 5. Compare Original and Overlay, inspect warnings and confirm the model, version and device. Export the selected version from Results. Keep a backup of the entire `storage` directory with the API stopped, including the SQLite database and image files.
 
-Epoch 15 scored 91.80% IoU and 95.73% Dice on 150 synthetic validation images. Field accuracy and physical measurement accuracy remain unverified. A single photo cannot establish crack depth or structural safety.
+Epoch 29 scored 92.47% IoU and 96.09% Dice on 150 synthetic validation images. [Held-out results](docs/EPOCH29.md) reached 92.64% IoU and 96.18% Dice on 150 separate synthetic images. Field accuracy and physical measurement accuracy remain unverified. A single photo cannot establish crack depth or structural safety.
 
 ## Troubleshooting
 
@@ -122,8 +122,8 @@ Epoch 15 scored 91.80% IoU and 95.73% Dice on 150 synthetic validation images. F
 | Address already in use | Run `Get-NetTCPConnection -LocalPort 8000,5173 -State Listen`. Reuse a healthy instance or stop its own launcher with Ctrl+C. Avoid stopping unrelated Python processes or training. |
 | NVIDIA disabled or Auto shows CPU | Check `nvidia-smi` and the running API status above. If the driver works but the virtual environment has CPU-only PyTorch, follow the CUDA repair below. Restart the API and reload Settings. |
 | GPU memory exhausted | Close other GPU workloads when practical, use Standard or select CPU. If training is running, leave it alone and run inspection on CPU. |
-| Epoch 15 missing | Verify both files with the checksum command below. Restore the matching weights and JSON from the same trusted Git revision and restart the API. Epochs 6 and 13 are retired. |
-| YOLO unavailable | Confirm `models/yolov8/best.pt` is a trusted crack-specific segmentation checkpoint. Generic object detection weights are unsuitable. Use CrackQR or epoch 15 while YOLO is unavailable. |
+| Epoch 29 missing | Verify both files with the checksum command below. Restore the matching weights and JSON from the same trusted Git revision and restart the API. Epochs 6 and 13 are retired. |
+| YOLO unavailable | Confirm `models/yolov8/best.pt` is a trusted crack-specific segmentation checkpoint. Generic object detection weights are unsuitable. Use CrackQR or epoch 29 while YOLO is unavailable. |
 | Faint lines missed or paint detected | Retake the image in even light. Compare SegFormer Hairline Review with Original. Correct the mask manually before using measurements. |
 | Width seems wrong or stays in pixels | Check scale, marker size, units and perspective. Recalibrate and rerun on the same image. |
 | Phone cannot connect | Check the address, Wi-Fi network and Vite port. Loopback-only startup cannot serve a phone. Use a trusted private network or transfer the image to the computer. |
@@ -132,10 +132,10 @@ Epoch 15 scored 91.80% IoU and 95.73% Dice on 150 synthetic validation images. F
 ### Verify the bundled model
 
 ```powershell
-$stem = '.\models\segformer\crackshm_segformer_b0_v1_epoch015'
+$stem = '.\models\segformer\crackshm_segformer_b0_v1_epoch029'
 $meta = Get-Content "$stem.validation.json" -Raw | ConvertFrom-Json
-if ((Get-FileHash "$stem.pth" -Algorithm SHA256).Hash -ne $meta.sha256) { throw 'Epoch 15 checksum mismatch' }
-Write-Output 'Epoch 15 checksum matched'
+if ((Get-FileHash "$stem.pth" -Algorithm SHA256).Hash -ne $meta.sha256) { throw 'Epoch 29 checksum mismatch' }
+Write-Output 'Epoch 29 checksum matched'
 ```
 
 ### Repair an existing CPU-only environment for NVIDIA
