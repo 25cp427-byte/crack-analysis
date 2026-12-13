@@ -13,11 +13,11 @@ Set-Location H:\Crack
 
 Keep the terminal open. Use Ctrl+C to stop this launcher. Training runs separately. Starting the app does not start or resume training.
 
-The launcher starts both servers on this computer only by default. Use `-Lan` on a trusted private network and `-Reload` for automatic backend reloads. An existing API keeps its original network settings.
+The launcher makes the frontend available on your local network. Open the **Network** URL printed by Vite on a phone connected to the same Wi-Fi. The frontend proxies API requests to the backend on this computer. Use `-LocalOnly` to limit the frontend to this computer or `-Reload` for automatic backend reloads. An existing API keeps its original network settings.
 
 ## First installation on another Windows computer
 
-Use 64-bit Python 3.11, Node.js 22 LTS with npm, Git and Git LFS. Run commands in PowerShell. Setup needs internet access. The example clones to your home directory. Skip cloning if you already have a checkout.
+Use a standard x64 CPython release from 3.10 through 3.14, Node.js 22 LTS with npm, Git and Git LFS. Run commands in PowerShell. Setup needs internet access. The example clones to your home directory. Skip cloning if you already have a checkout.
 
 ```powershell
 python --version
@@ -73,9 +73,9 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 ### Phone or tablet on the same private Wi-Fi
 
-Run `.\start.ps1 -Lan` on the computer. Run `ipconfig` in another terminal and find the active Wi-Fi adapter's IPv4 address. If it is 192.168.1.20, open `http://192.168.1.20:5173/` on the phone. Replace the example address with yours. Inference runs on the computer. Use file upload if camera access is unavailable. Do not expose the development servers to the public internet.
+Run `.\start.ps1` on the computer and open the **Network** URL printed by Vite on your phone. If Vite lists several addresses, use the one for your active Wi-Fi adapter. Inference runs on the computer. Use file upload if camera access is unavailable. Do not expose the development servers to the public internet.
 
-For HTTPS, provision a trusted certificate matching the host and its private key at `frontend/certs/dev-cert.pem` and `frontend/certs/dev-key.pem`. Keep the key private. Run `.\start.ps1 -Lan -Https` and check the actual URL printed by Vite. The launcher stops if either certificate file is missing.
+For HTTPS, provision a trusted certificate matching the host and its private key at `frontend/certs/dev-cert.pem` and `frontend/certs/dev-key.pem`. Keep the key private. Run `.\start.ps1 -Https` and check the actual URL printed by Vite. The launcher stops if either certificate file is missing.
 
 ## Verify the running app
 
@@ -115,6 +115,7 @@ Epoch 29 scored 92.47% IoU and 96.09% Dice on 150 synthetic validation images. [
 
 | Symptom | Remedy |
 |---|---|
+| Setup cannot find compatible Python | Install x64 CPython 3.10–3.14. Setup can find it through PATH or the Windows Python launcher. If setup reports that `backend\.venv` uses an unsupported interpreter, rename that folder to keep a backup and run setup again. |
 | PowerShell cannot find a script | Run `Get-Location` and `Get-ChildItem setup.ps1,start.ps1` from the checkout root. Review scripts before running. If policy blocks execution, use an approved signed script or ask your administrator. |
 | Python or npm missing | Check `Get-Command python,node,npm.cmd`. Install missing prerequisites and reopen PowerShell. Use npm.cmd on Windows. |
 | Setup reports success after an error | Check the first failed pip or npm command. Run `.\backend\.venv\Scripts\python.exe -m pip check` and the frontend build below. Resolve the failure before launching. |
