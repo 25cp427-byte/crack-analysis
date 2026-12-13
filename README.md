@@ -48,7 +48,7 @@ This checks Python 3.11 and Node.js, creates `backend\.venv`, installs PyTorch (
 .\start.ps1
 ```
 
-- **Frontend UI**: http://localhost:5173
+- **Frontend UI**: http://127.0.0.1:5173
 - **Backend API**: http://127.0.0.1:8000 (Swagger Docs: http://127.0.0.1:8000/docs)
 
 ### 3. Mobile Camera Testing Over Local Wi-Fi (HTTPS)
@@ -57,7 +57,7 @@ Browsers require HTTPS (or `localhost`) for `navigator.mediaDevices.getUserMedia
 
 ```powershell
 .\scripts\enable_https_dev.ps1
-.\start.ps1 -Https
+.\start.ps1 -Lan -Https
 ```
 
 Then open `https://<YOUR-PC-LAN-IP>:5173` on your mobile browser (or use the built-in Device Camera File / Gallery fallback).

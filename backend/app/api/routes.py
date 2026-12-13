@@ -654,6 +654,28 @@ def _analysis_version(db: Session, inspection_id: str, version_id: Optional[int]
     return selected
 
 
+@router.get("/inspections/{inspection_id}/subpixel-width")
+def subpixel_width(inspection_id: str, x: int, y: int, version_id: Optional[int] = None,
+                   db: Session = Depends(get_db)):
+    """Experimental apparent width at a source-image pixel, including rectification if applied."""
+    from app.services.measurement.subpixel import local_width
+    ver = _analysis_version(db, inspection_id, version_id)
+    if not ver:
+        raise HTTPException(status_code=404, detail="No analysis available.")
+    if not ver.is_calibrated or not ver.scale_mm_per_px:
+        raise HTTPException(status_code=422, detail="Calibrate this version first.")
+    rec = db.query(SegmentationMask).filter(SegmentationMask.version_id == ver.id).first()
+    path = (rec.corrected_mask_path or rec.refined_mask_path) if rec else None
+    mask = cv2.imread(path, cv2.IMREAD_GRAYSCALE) if path else None
+    source = cv2.imread(ver.source_image_path) if ver.source_image_path else None
+    if source is None or mask is None:
+        raise HTTPException(status_code=404, detail="Missing source or mask.")
+    try:
+        return dict(version_id=ver.id, x=x, y=y, **local_width(source, mask, x, y, ver.scale_mm_per_px))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.get("/inspections/{inspection_id}/results")
 def get_inspection_results(
     inspection_id: str,
