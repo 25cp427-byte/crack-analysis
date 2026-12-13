@@ -1,4 +1,4 @@
-# CrackSHM Windows Setup Automation Script
+﻿# CrackSHM Windows Setup Automation Script
 param(
     [switch]$CpuOnly,
     [switch]$WithCuda
@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 
-Write-Host "=== CrackSHM — Structural Inspection System Setup ===" -ForegroundColor Cyan
+Write-Host "=== CrackSHM - Structural Inspection System Setup ===" -ForegroundColor Cyan
 
 # 1. Locate Python 3.10-3.12 (prefer 3.11)
 $PythonExe = "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe"
@@ -55,7 +55,7 @@ if ($torchInstalled -ne "True" -or $WithCuda -or $CpuOnly) {
         & $VenvPy -m pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cpu --timeout 120 --retries 10
     }
 } else {
-    Write-Host "PyTorch already installed in backend\.venv — preserving existing installation." -ForegroundColor Gray
+    Write-Host "PyTorch already installed in backend\.venv - preserving existing installation." -ForegroundColor Gray
 }
 
 & $VenvPy -m pip install -r backend\requirements.txt --timeout 120 --retries 10
