@@ -1,11 +1,13 @@
 ﻿# Start CrackSHM Backend (FastAPI) and Frontend (Vite) Development Servers
-#   .\start.ps1            local only (127.0.0.1), same as running uvicorn by hand
-#   .\start.ps1 -Lan       also reachable from phones / other PCs on the network
+#   .\start.ps1            allow phones on the same network to open the Vite Network URL
+#   .\start.ps1 -LocalOnly  limit both servers to this computer
+#   .\start.ps1 -Lan       also expose the backend directly on the network
 #   .\start.ps1 -Reload    auto-reload backend on code changes (developers only)
 #   .\start.ps1 -Https     serve the frontend over HTTPS (needs frontend\certs)
 param(
     [switch]$Https,
     [switch]$Lan,
+    [switch]$LocalOnly,
     [switch]$Reload
 )
 
@@ -49,8 +51,9 @@ if ($Https) {
     }
     $Proto = "https"
 }
-$BindHost = "127.0.0.1"
-if ($Lan) { $BindHost = "0.0.0.0" }
+if ($Lan -and $LocalOnly) { throw "Choose either -Lan or -LocalOnly." }
+$FrontendHost = if ($LocalOnly) { "127.0.0.1" } else { "0.0.0.0" }
+$BackendHost = if ($Lan) { "0.0.0.0" } else { "127.0.0.1" }
 $oldHttps = $env:VITE_HTTPS
 Push-Location $FrontendDir
 try {
@@ -70,10 +73,10 @@ try {
         }
     } else {
 
-        $UvArgs = "-m uvicorn app.main:app --host $BindHost --port 8000"
+        $UvArgs = "-m uvicorn app.main:app --host $BackendHost --port 8000"
         if ($Reload) { $UvArgs += " --reload" }
 
-        Write-Host "Starting CrackSHM Backend on http://${BindHost}:8000 ..." -ForegroundColor Cyan
+        Write-Host "Starting CrackSHM Backend on http://${BackendHost}:8000 ..." -ForegroundColor Cyan
 
         # Same environment as running uvicorn by hand from the backend folder.
         # Optional CUDA torch overlay is kept when present (training laptop only).
@@ -138,10 +141,13 @@ try {
 
     # --- 2. Frontend ----------------------------------------------------------
     Write-Host "Starting CrackSHM Frontend on ${Proto}://127.0.0.1:5173 ..." -ForegroundColor Cyan
+    if (-not $LocalOnly) {
+        Write-Host "On your phone, open the Network URL Vite prints below. Use the same Wi-Fi network." -ForegroundColor Cyan
+    }
     Write-Host "Press Ctrl+C to stop both servers." -ForegroundColor Gray
 
     $env:VITE_HTTPS = if ($Https) { "true" } else { "false" }
-    npm.cmd run dev -- --host $BindHost --port 5173 --strictPort
+    npm.cmd run dev -- --host $FrontendHost --port 5173 --strictPort
     if ($LASTEXITCODE -ne 0) { throw "Frontend stopped ($LASTEXITCODE)." }
 } finally {
     $env:VITE_HTTPS = $oldHttps

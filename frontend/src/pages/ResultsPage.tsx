@@ -13,6 +13,16 @@ import { AnalysisResultsResponse, CrackMeasurementItem } from "../types";
 import { PriorityBadge } from "../components/PriorityBadge";
 import { MaskEditorCanvas } from "../components/MaskEditorCanvas";
 
+function formatMeasurement(
+  metric: number | null,
+  pixels: number | null,
+  squared = false,
+): string {
+  if (metric != null) return `${metric} ${squared ? "mm²" : "mm"}`;
+  if (pixels != null) return `${pixels} ${squared ? "px²" : "px"}`;
+  return "N/A";
+}
+
 export const ResultsPage: React.FC = () => {
   const { id } = useParams<{ id?: string }>();
   const [targetId, setTargetId] = useState<string | null>(id || null);
@@ -244,7 +254,7 @@ export const ResultsPage: React.FC = () => {
         <>
           {!version.is_calibrated && (
             <div className="eng-card p-4 text-sm">
-              <strong>Scale required for measurements in mm</strong>
+              <strong>Pixel measurements (uncalibrated)</strong>
               <p>{historical ? "Open the current version to calibrate." :
                 "Select 2-Pt Measure. Mark a known distance on the same flat surface as the crack, then enter its length in mm. Use a straight-on photo. If no distance is known, retake the photo with a ruler or marker."}</p>
             </div>
@@ -258,25 +268,25 @@ export const ResultsPage: React.FC = () => {
             <div className="eng-card p-3">
               <div className="text-[11px] text-[#64748B]">Max Width</div>
               <div className="text-lg font-semibold mt-0.5">
-                {version.max_width_mm != null ? `${version.max_width_mm} mm` : "N/A"}
+                {formatMeasurement(version.max_width_mm, version.max_width_px)}
               </div>
             </div>
             <div className="eng-card p-3">
               <div className="text-[11px] text-[#64748B]">Avg Width</div>
               <div className="text-lg font-semibold mt-0.5">
-                {version.avg_width_mm != null ? `${version.avg_width_mm} mm` : "N/A"}
+                {formatMeasurement(version.avg_width_mm, version.avg_width_px)}
               </div>
             </div>
             <div className="eng-card p-3">
               <div className="text-[11px] text-[#64748B]">Total Length</div>
               <div className="text-lg font-semibold mt-0.5">
-                {version.total_length_mm != null ? `${version.total_length_mm} mm` : "N/A"}
+                {formatMeasurement(version.total_length_mm, version.total_length_px)}
               </div>
             </div>
             <div className="eng-card p-3">
               <div className="text-[11px] text-[#64748B]">Total Area</div>
               <div className="text-lg font-semibold mt-0.5">
-                {version.total_area_mm2 != null ? `${version.total_area_mm2} mm²` : "N/A"}
+                {formatMeasurement(version.total_area_mm2, version.total_area_px, true)}
               </div>
             </div>
             <div className="eng-card p-3">
@@ -400,19 +410,19 @@ export const ResultsPage: React.FC = () => {
                         >
                           <td className="py-2 px-3 font-semibold">{c.crack_label}</td>
                           <td className="py-2 px-3">
-                            {c.min_width_mm != null ? `${c.min_width_mm} mm` : "N/A"}
+                            {formatMeasurement(c.min_width_mm, c.min_width_px)}
                           </td>
                           <td className="py-2 px-3 font-medium">
-                            {c.max_width_mm != null ? `${c.max_width_mm} mm` : "N/A"}
+                            {formatMeasurement(c.max_width_mm, c.max_width_px)}
                           </td>
                           <td className="py-2 px-3">
-                            {c.avg_width_mm != null ? `${c.avg_width_mm} mm` : "N/A"}
+                            {formatMeasurement(c.avg_width_mm, c.avg_width_px)}
                           </td>
                           <td className="py-2 px-3">
-                            {c.length_mm != null ? `${c.length_mm} mm` : "N/A"}
+                            {formatMeasurement(c.length_mm, c.length_px)}
                           </td>
                           <td className="py-2 px-3">
-                            {c.area_mm2 != null ? `${c.area_mm2} mm²` : "N/A"}
+                            {formatMeasurement(c.area_mm2, c.area_px, true)}
                           </td>
                           <td className="py-2 px-3">
                             {c.orientation_deg}° ({c.orientation_class})
