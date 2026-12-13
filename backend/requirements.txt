@@ -8,7 +8,8 @@ sqlalchemy>=2.0.30,<3.0.0
 
 # Computer Vision & Image Processing
 opencv-contrib-python>=4.9.0,<5.0.0
-numpy>=1.26.4,<2.3.0
+numpy>=1.26.4,<2.3.0; python_version < "3.14"
+numpy>=2.3.5,<2.5; python_version >= "3.14"
 pillow>=10.3.0
 scikit-image>=0.23.0
 scipy>=1.13.0

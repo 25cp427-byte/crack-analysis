@@ -16,18 +16,49 @@ try {
 
 Write-Host "=== CrackSHM - Structural Inspection System Setup ===" -ForegroundColor Cyan
 
-# 1. Locate Python 3.10-3.12 (prefer 3.11)
-$PythonExe = Join-Path $Root "backend\.venv\Scripts\python.exe"
-if (-not (Test-Path $PythonExe)) {
-    $PythonExe = "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe"
-    if (-not (Test-Path $PythonExe)) {
-        $PythonExe = (Get-Command python.exe -ErrorAction SilentlyContinue).Source
+# 1. Select a Python with supported Windows wheels.
+$PythonCheck = "import sys, sysconfig; sys.exit(0 if sys.implementation.name == 'cpython' and (3, 10) <= sys.version_info[:2] <= (3, 14) and sysconfig.get_platform() == 'win-amd64' and not sysconfig.get_config_var('Py_GIL_DISABLED') else 1)"
+$VenvPy = Join-Path $Root "backend\.venv\Scripts\python.exe"
+$PythonExe = $null
+
+if (Test-Path $VenvPy) {
+    & $VenvPy -c $PythonCheck
+    if ($LASTEXITCODE -ne 0) {
+        throw "backend\.venv uses an unsupported or broken Python. Rename backend\.venv to keep a backup, then rerun setup using 64-bit CPython 3.10 through 3.14."
+    }
+    $PythonExe = $VenvPy
+} else {
+    $pythonOnPath = (Get-Command python.exe -ErrorAction SilentlyContinue).Source
+    $python311 = Join-Path $env:LOCALAPPDATA "Programs\Python\Python311\python.exe"
+    foreach ($candidate in @($pythonOnPath, $python311)) {
+        if ($candidate -and $candidate -notlike '*\Microsoft\WindowsApps\python.exe' -and (Test-Path $candidate)) {
+            & $candidate -c $PythonCheck
+            if ($LASTEXITCODE -eq 0) {
+                $PythonExe = $candidate
+                break
+            }
+        }
+    }
+
+    $launcher = (Get-Command py.exe -ErrorAction SilentlyContinue).Source
+    if (-not $PythonExe -and $launcher) {
+        foreach ($version in '3.14', '3.13', '3.12', '3.11', '3.10') {
+            $candidate = & $launcher "-$version" -c "import sys; print(sys.executable)" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $candidate -and (Test-Path $candidate)) {
+                & $candidate -c $PythonCheck
+                if ($LASTEXITCODE -eq 0) {
+                    $PythonExe = $candidate
+                    break
+                }
+            }
+        }
+    }
+
+    if (-not $PythonExe) {
+        throw "No compatible Python found. Install standard 64-bit CPython 3.10 through 3.14. Python 3.15 and later need compatible Windows wheels for the ML dependencies."
     }
 }
-if (-not $PythonExe) { throw "Install 64-bit Python 3.11 before running setup.ps1." }
-& $PythonExe -c "import sys; sys.exit(0 if (3,10) <= sys.version_info[:2] <= (3,12) else 1)"
-Assert-ExitCode "Python version check (requires 3.10-3.12)"
-Write-Host "Using Python: $(& $PythonExe --version)"
+Write-Host "Using $(& $PythonExe --version) at $PythonExe"
 
 # 2. Check Node.js / npm
 $NpmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
@@ -50,7 +81,6 @@ if (-not (Test-Path "backend\.venv\Scripts\python.exe")) {
     & $PythonExe -m venv backend\.venv
     Assert-ExitCode "Python environment setup"
 }
-$VenvPy = Join-Path $Root "backend\.venv\Scripts\python.exe"
 & $VenvPy -m pip install --upgrade pip --timeout 120 --retries 10
 Assert-ExitCode "Python environment setup"
 
